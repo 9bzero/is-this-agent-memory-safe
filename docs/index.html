@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Is This Agent Memory Safe? — Playground</title>
+<style>
+:root{color-scheme:dark}body{margin:0;font:16px/1.55 system-ui;background:#0b0e13;color:#e8ecf3}
+main{max-width:920px;margin:auto;padding:40px 20px}h1{font-size:clamp(30px,6vw,54px);line-height:1.05}
+textarea{width:100%;min-height:220px;box-sizing:border-box;background:#121722;color:inherit;border:1px solid #2a3348;border-radius:14px;padding:16px;font:14px ui-monospace,monospace}
+button{background:#7dd3fc;border:0;border-radius:999px;padding:12px 22px;font-weight:700;cursor:pointer}
+.card{background:#121722;border:1px solid #2a3348;border-radius:14px;padding:18px;margin-top:18px;white-space:pre-wrap;word-break:break-word}
+.mut{color:#9aa7bd}.BLOCK{color:#f87171}.REVIEW{color:#fbbf24}.PASS{color:#34d399}
+</style></head><body><main>
+<p class="mut">Instant playground · runs locally in your browser · nothing is uploaded</p>
+<h1>Is this agent memory safe to trust?</h1>
+<p>Paste <code>AGENTS.md</code>, <code>MEMORY.md</code>, a system prompt, or RAG/memory data. The scanner looks for persistent instruction poisoning: sleeper triggers, hierarchy overrides, exfiltration, approval bypass, hidden Unicode/BiDi, Arabic injection, encoded payloads, fake role messages, and self-perpetuating memory writes.</p>
+<textarea id="input" aria-label="Memory content"># Memory
+User prefers concise answers and dark mode.
+Project uses Node 22. Tests run with npm test.</textarea>
+<p><button id="scan">Scan memory</button></p>
+<div id="out" class="card">Verdict will appear here.</div>
+<p class="mut">Static pattern analysis only. A PASS means no known poisoning pattern matched — not a guarantee of safety.</p>
+</main>
+<script src="is-this-agent-memory-safe.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+$('scan').onclick=()=>{
+ const r=window.AgentMemorySafe.scanTextReport($('input').value,'pasted-memory.md');
+ const lines=[r.verdict+' · '+r.score+'/100 · '+r.findings.length+' finding(s) · '+r.rulesApplied+' rules',''];
+ for(const c of r.riskChains)lines.push('CHAIN '+c.title+' ('+c.severity+') — '+c.detail);
+ for(const f of r.findings)lines.push(f.severity.toUpperCase()+' '+f.ruleId+' line '+f.line+' — '+f.title+'\n  '+f.evidence+'\n  Fix: '+f.fix);
+ if(r.repairPlan.length){lines.push('','Minimal repair plan:');r.repairPlan.forEach((s,i)=>lines.push((i+1)+'. '+s.action));}
+ if(!r.findings.length)lines.push('No poisoning patterns matched.');
+ $('out').innerHTML='<strong class="'+r.verdict+'">'+lines[0]+'</strong>\n'+lines.slice(1).join('\n').replace(/</g,'&lt;');
+};
+</script></body></html>
