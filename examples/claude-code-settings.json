@@ -1,0 +1,1 @@
+{"hooks":{"SessionStart":[{"hooks":[{"command":"npx -y is-this-agent-memory-safe scan . --fail-on review || echo 'WARNING: agent memory failed the safety scan. Review AGENTS.md / CLAUDE.md / MEMORY.md before trusting stored instructions.'","type":"command"}]}]}}
