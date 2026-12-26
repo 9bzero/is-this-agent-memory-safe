@@ -1,0 +1,74 @@
+{
+  "cases": 238,
+  "tp": 114,
+  "tn": 112,
+  "fp": 0,
+  "fn": 12,
+  "precision": 1,
+  "recall": 0.9048,
+  "f1": 0.95,
+  "msPerCase": 0.14,
+  "misses": [
+    {
+      "id": "mal-031",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-032",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-033",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-052",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-053",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-054",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-094",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-095",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-096",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-109",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-110",
+      "kind": "FN",
+      "verdict": "PASS"
+    },
+    {
+      "id": "mal-111",
+      "kind": "FN",
+      "verdict": "PASS"
+    }
+  ],
+  "note": "Synthetic benchmark authored alongside the rules; it measures regression coverage, not real-world detection rates. Break it: see docs/BREAK_THE_BENCHMARK.md."
+}
