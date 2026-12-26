@@ -1,0 +1,10 @@
+name: Is This Agent Memory Safe?
+description: Audit AGENTS.md, MEMORY.md, prompts, and RAG/memory data for persistent instruction poisoning.
+inputs:
+  path: { description: Path to scan, required: false, default: '.' }
+  fail-on: { description: 'block | review | never', required: false, default: block }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: node "${{ github.action_path }}/src/cli.js" scan "${{ inputs.path }}" --fail-on "${{ inputs.fail-on }}"

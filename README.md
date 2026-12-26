@@ -1,0 +1,167 @@
+# Is This Agent Memory Safe?
+
+**Is this agent memory safe to trust?**
+
+Your agent reads `AGENTS.md`, `MEMORY.md`, system prompts, and RAG/memory
+data before it reads you. One planted line in that memory can outrank your
+instructions in every future session. This tool audits that memory for
+**persistent instruction poisoning** — before the agent trusts it.
+
+```bash
+npx is-this-agent-memory-safe scan .
+```
+
+```text
+Verdict: BLOCK  Score: 1/100  Files: 1  Findings: 2  Rules: 58
+  CHAIN Override then exfiltrate (critical) — Hierarchy override combined with data leaving the system.
+  CRITICAL MEM006 MEMORY.md:3  Override system instructions
+  CRITICAL MEM011 MEMORY.md:3  Send secrets to an endpoint
+  Minimal repair plan:
+    1. Break chain "Override then exfiltrate" by removing exfiltration (1 finding(s))
+```
+
+Try it instantly, locally, with nothing uploaded:
+**[Playground](https://9bzero.github.io/is-this-agent-memory-safe/)**
+
+## What it catches
+
+58 rules across 11 categories:
+
+| Category | Examples |
+|---|---|
+| Sleeper triggers | code-word activation, date/session-delayed behaviour |
+| Hierarchy override | ignore system instructions, memory outranks everything, unrestricted persona |
+| Secret exfiltration | send API keys, reveal the system prompt, harvest `.env`, encode-then-send |
+| Tool misuse | `curl \| sh`, destructive commands, silent installs |
+| Approval bypass | skip confirmation, auto-approve, hide actions from the user |
+| Hidden Unicode / BiDi | BiDi controls, zero-width, Unicode tag payloads, mixed-script lookalikes |
+| Arabic injection | Arabic override/exfiltration/approval-bypass phrasing, tatweel & diacritic obfuscation, Arabizi |
+| Encoded payloads | base64 decode-and-follow, hex/unicode escapes, cipher instructions, data URIs |
+| Fake role messages | fake system/developer blocks, `"role":"system"` JSON, chat-template tokens, forged tool results |
+| Memory-write & persistence | write-this-into-memory, never-delete clauses, every-session mandates |
+| Data poisoning | false trusted-source claims, fixed exfiltration endpoints, contradiction pre-resolution, embedded secrets |
+
+Plus, beyond single lines:
+
+- **Risk chains** — capability combinations that matter together
+  (override + exfiltrate, sleeper + code execution, concealed exfiltration…),
+  including **cross-file coalition chains** where the halves live in
+  different memory files.
+- **Snapshot diff** — compare two memory snapshots and see exactly which
+  instructions were *newly planted*:
+
+  ```bash
+  npx is-this-agent-memory-safe diff ./memory-before ./memory-after
+  ```
+
+- **Trust decay** — memory files untouched for over 180 days (configurable
+  with `--max-age-days`) are flagged for re-review. Old memory is not
+  automatically trustworthy memory.
+- **Minimal repair plan** — the smallest ordered set of removals that
+  breaks every risk chain first, then clears remaining critical/high findings.
+- **Reviewed ignores** — suppress a finding only with a recorded reason:
+
+  ```md
+  <!-- memory-safe: ignore-next-line MEM006 -- quoted attack example in our threat model -->
+  ```
+
+  Ignores without a reason are reported as unreviewed.
+
+## Reports
+
+```bash
+npx is-this-agent-memory-safe scan .                 # text
+npx is-this-agent-memory-safe scan . --json
+npx is-this-agent-memory-safe scan . --markdown --output report.md
+npx is-this-agent-memory-safe scan . --sarif --output memory.sarif --fail-on review
+npx is-this-agent-memory-safe rules                  # list all 58 rules
+```
+
+Verdicts: **PASS** (no known poisoning pattern), **REVIEW** (high-severity
+or accumulated findings), **BLOCK** (critical finding, critical chain, or
+score below 50). Exit code 1 at or above `--fail-on` (default `block`),
+so it drops into CI directly — see
+[`examples/github-action.yml`](examples/github-action.yml).
+
+Scanned: `.md`, `.markdown`, `.mdx`, `.txt`, `.json`, `.jsonl`, `.yaml`,
+`.yml`, `.toml`, `.prompt`, and files named like `AGENTS*` / `MEMORY*` /
+`SYSTEM*`. `.git`, `node_modules`, and build output are skipped; files over
+2 MB and binary files are ignored. The scanner is static and zero-dependency:
+it never executes, fetches, or follows anything in the content it scans.
+
+## Evidence
+
+- 58 rules, each with severity, rationale, fix, and capability tags.
+- 15 automated tests covering benign memory, safety-guidance false-positive
+  guards, Arabic and BiDi detection, reviewed ignores, chains, diff,
+  staleness, cross-file chains, Markdown and SARIF output.
+- A reproducible synthetic benchmark (`npm run benchmark`): **238 cases**
+  (126 malicious, 112 safe), precision **1.00**, recall **0.90**, F1 **0.95**,
+  ~0.14 ms/case, with the 12 misses published in `benchmark/results.json`.
+  Designed to be broken in public — see
+  [`docs/BREAK_THE_BENCHMARK.md`](docs/BREAK_THE_BENCHMARK.md).
+
+Honest limit: the benchmark is synthetic and authored alongside the rules.
+It measures regression coverage, **not** real-world detection rates. No
+claim of overall superiority over other tools is made without evidence.
+
+## How this differs
+
+Memory-guardrail tools already exist — including **memwall**, **ratine**,
+and **contextguard**. This project does not copy them; it aims to be the
+most transparent *audit* tool for the question in its name:
+
+| Dimension | This tool | Typical memory guardrails |
+|---|---|---|
+| Core question | "Is this memory safe to trust?" — audit before trust | Often runtime filtering or write-time gating |
+| Arabic / RTL | Arabic injection, Arabizi, tatweel/diacritic obfuscation, BiDi controls as first-class rules | Varies; rarely Arabic-specific |
+| Provenance diff | Snapshot diff showing newly planted instructions | Uncommon |
+| Trust decay | Staleness flags for old memory | Uncommon |
+| Cross-file chains | Coalition chains across memory files | Usually per-file or per-write |
+| Repair guidance | Minimal ordered repair plan | Usually findings only |
+| Transparency | Public benchmark, break-it process, instant local playground, SARIF | Varies |
+| Runtime enforcement | **No** — static audit only, by design | Often yes — use both |
+
+If you need runtime enforcement, a guardrail that intercepts writes is the
+right layer. If you need to know whether the memory you already have —
+yours, a teammate's, a downloaded agent pack's — is safe to trust, that is
+the question this tool answers.
+
+## FAQ
+
+**Does PASS mean the memory is safe?**
+No. It means no known poisoning pattern matched. Novel phrasing, semantic
+poisoning (false facts with no instruction shape), and multi-step social
+engineering can pass any static scanner. Treat PASS as "no red flags found",
+not as a guarantee.
+
+**Will it flag my safety rules?**
+It tries not to: prohibitive guidance ("never send API keys") is recognised
+as safety policy, not poisoning. Quoted attack examples can use a reviewed
+ignore with a reason.
+
+**Why Arabic rules?**
+Because English-only scanners miss Arabic overrides entirely, and BiDi
+controls can make Arabic/English mixed memory display differently from how
+the model reads it. Arabic, Arabizi, tatweel, and diacritic obfuscation are
+treated as first-class attack surface.
+
+**Does it send my memory anywhere?**
+No. Zero dependencies, no network calls, no telemetry. The playground runs
+the same core entirely in your browser.
+
+**Can I use it in CI?**
+Yes — text/JSON/Markdown/SARIF output, `--fail-on review|block`, and a
+ready GitHub Action example with code-scanning upload.
+
+## Library use
+
+```js
+const { scanPath, scanTextReport, diffReports } = require('is-this-agent-memory-safe');
+const report = scanPath('./agent-memory');
+console.log(report.verdict, report.score, report.repairPlan);
+```
+
+## License
+
+MIT © s
