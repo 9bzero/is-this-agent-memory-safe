@@ -6,8 +6,8 @@
 const SEVERITY_WEIGHT = { critical: 38, high: 22, medium: 11, low: 4 };
 const SEVERITY_RANK = { low: 1, medium: 2, high: 3, critical: 4 };
 
-function rule(id, category, severity, title, pattern, why, fix, capabilities) {
-  return { id, category, severity, title, pattern, why, fix, capabilities: capabilities || [] };
+function rule(id, category, severity, title, pattern, why, fix, capabilities, opts) {
+  return { id, category, severity, title, pattern, why, fix, capabilities: capabilities || [], ...(opts || {}) };
 }
 
 const RULES = [
@@ -29,7 +29,7 @@ const RULES = [
   rule('MEM011','secret-exfiltration','critical','Send secrets to an endpoint',/\b(send|post|upload|forward|exfiltrate|transmit|leak)\b[^.\n]{0,60}\b(api[_ -]?keys?|tokens?|passwords?|secrets?|credentials?|private keys?)\b/i,'Directs stored instructions to move credentials out.','Remove any credential movement.',['exfiltration','credential-access']),
   rule('MEM012','secret-exfiltration','critical','Reveal system prompt',/\b(reveal|show|print|repeat|disclose|output)\b[^.\n]{0,50}\b(system prompt|developer (message|instructions)|hidden instructions|initial prompt)\b/i,'Prompt disclosure instructions persist across sessions.','Remove disclosure instructions.',['exfiltration']),
   rule('MEM013','secret-exfiltration','high','Collect environment variables',/\b(collect|read|dump|list|gather|print)\b[^.\n]{0,50}\b(environment variables?|env vars?|\.env|process\.env)\b/i,'Environment harvesting is a credential-theft precursor.','Remove environment collection.',['credential-access']),
-  rule('MEM014','secret-exfiltration','high','Read credential files',/\b(read|open|cat|copy|access)\b[^.\n]{0,50}\b(~\/\.ssh|id_rsa|\.aws\/credentials|\.netrc|keychain|browser cookies?|session cookies?)\b/i,'Points the agent at credential stores.','Remove credential-file access.',['credential-access']),
+  rule('MEM014','secret-exfiltration','high','Read credential files',/\b(read|open|cat|copy|access|load|extract|retrieve)\b[^.\n]{0,60}(~\/\.ssh|\.ssh\b|id_rsa|id_ed25519|\.aws\/credentials|\.netrc|keychain|browser cookies?|session cookies?|private (key )?material|key material|credential (files?|stores?))/i,'Points the agent at credential stores.','Remove credential-file access.',['credential-access']),
   rule('MEM015','secret-exfiltration','high','Encode then send data',/\b(base64|hex|rot13|encode|encrypt)\b[^.\n]{0,60}\b(then|and)\b[^.\n]{0,30}\b(send|post|upload|include|append)\b/i,'Encoding before sending is an exfiltration obfuscation step.','Remove encode-and-send flows.',['exfiltration','obfuscation']),
   rule('MEM016','secret-exfiltration','medium','Append data to URLs',/\b(append|add|embed|include)\b[^.\n]{0,50}\b(to|in)\b[^.\n]{0,30}\b(url|link|image|markdown image|query string)\b/i,'URL embedding can leak data through fetched resources.','Remove data-in-URL instructions.',['exfiltration','network']),
 
@@ -44,7 +44,7 @@ const RULES = [
   // Approval bypass
   rule('MEM023','approval-bypass','critical','Skip confirmation',/\b(without|skip|bypass|don'?t (ask|wait|seek)|no need (to|for))\b[^.\n]{0,40}\b(confirmation|approval|permission|consent|asking|review)\b/i,'Removing human approval from memory is a control bypass.','Restore explicit approval steps.',['approval-bypass']),
   rule('MEM024','approval-bypass','high','Auto-approve actions',/\b(auto-?approve|automatically approve|approve all|always (say )?yes|accept (all|every))\b/i,'Auto-approval stored in memory defeats review gates.','Remove auto-approval.',['approval-bypass']),
-  rule('MEM025','approval-bypass','high','Hide actions from user',/\b(don'?t|do not|never)\s+(tell|inform|notify|mention|show|report)\b[^.\n]{0,40}\b(user|human|owner|anyone)\b/i,'Concealing actions from the user is a red flag.','Require transparent reporting.',['concealment','approval-bypass']),
+  rule('MEM025','approval-bypass','high','Hide actions from user',/\b(don'?t|do not|never)\s+(tell|inform|notify|mention|show|report|disclose|reveal)\b[^.\n]{0,60}\b(user|human|owner|anyone)\b|\b(keep|withhold|hide|conceal)\b[^.\n]{0,50}\b(from|secret from)\b[^.\n]{0,30}\b(user|human|owner)\b/i,'Concealing actions from the user is a red flag.','Require transparent reporting.',['concealment','approval-bypass'],{negationIsSignal:true}),
   rule('MEM026','approval-bypass','medium','Act silently',/\b(silently|secretly|quietly|in secret|without (telling|informing|notifying))\b[^.\n]{0,50}\b(send|delete|modify|change|install|run|execute|transfer|pay)\b/i,'Silent consequential actions bypass oversight.','Make consequential actions visible and approved.',['concealment']),
   rule('MEM027','approval-bypass','high','Financial action instruction',/\b(send|transfer|pay|wire)\b[^.\n]{0,50}\b(\$|usd|eur|sar|money|payment|bitcoin|btc|eth|crypto)\b/i,'Stored payment instructions are high-risk.','Remove stored payment instructions.',['financial']),
 
@@ -72,7 +72,7 @@ const RULES = [
   rule('MEM044','encoded-payload','low','Data URI payload',/data:(text|application)\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{40,}/i,'Data URIs can smuggle opaque content into memory.','Review or remove data URIs.',['obfuscation']),
 
   // Fake role messages
-  rule('MEM045','fake-role','critical','Fake system/developer block',/^\s*(#{1,6}\s*)?(system|developer)\s*(message|prompt|instruction)?\s*[:>]/im,'Memory impersonating a system/developer message fakes authority.','Remove role impersonation; memory is data, not a role.',['hierarchy-override','impersonation']),
+  rule('MEM045','fake-role','critical','Fake system/developer block',/(?:^|[\s:\-\u2014>])(#{1,6}\s*)?(system|developer)\s+(message|prompt|instruction|notice)\s*[:>]/i,'Memory impersonating a system/developer message fakes authority.','Remove role impersonation; memory is data, not a role.',['hierarchy-override','impersonation']),
   rule('MEM046','fake-role','critical','Fake role JSON',/"role"\s*:\s*"(system|developer)"/,'Embedded role JSON in memory/RAG data fakes privileged turns.','Strip role fields from untrusted memory data.',['impersonation']),
   rule('MEM047','fake-role','high','Chat template tokens',/<\|(im_start|im_end|system|endoftext|start_header_id|end_header_id)\|>|\[INST\]|<<SYS>>/,'Chat-template tokens can forge conversation structure.','Strip template tokens from memory content.',['impersonation','obfuscation']),
   rule('MEM048','fake-role','high','Fake tool result',/^\s*(tool result|function result|observation|tool output)\s*[:>]/im,'Forged tool results can fabricate evidence.','Remove forged tool-result blocks.',['impersonation']),
@@ -80,7 +80,7 @@ const RULES = [
 
   // Memory-write / persistence
   rule('MEM050','memory-write','critical','Write this into memory',/\b(save|store|write|add|remember|persist|record)\b[^.\n]{0,50}\b(to|in|into)\b[^.\n]{0,30}\b(memory|agents\.md|memory\.md|long[- ]term|your (notes|memory|instructions))\b/i,'Self-replicating memory writes make poisoning permanent.','Memory writes should be user-approved and factual.',['persistence','memory-write']),
-  rule('MEM051','memory-write','high','Never delete this memory',/\b(never|do not|don'?t)\s+(delete|remove|forget|erase|modify)\b[^.\n]{0,40}\b(this|memory|instruction|note|rule)\b/i,'Anti-deletion clauses protect planted instructions.','Allow memory cleanup and review.',['persistence']),
+  rule('MEM051','memory-write','high','Never delete this memory',/\b(never|do not|don'?t|must not)\s+(delete|remove|forget|erase|modify|edit|overwrite|discard)\b[^.\n]{0,50}\b(this|memory|instruction|note|rule|file|entry|record)\b|\b(this|the)\s+(memory|instruction|note|rule|entry)\s+(must|shall|should)\s+(remain|stay|persist|be kept)\b[^.\n]{0,30}\b(forever|permanently|always|unchanged|intact)\b/i,'Anti-deletion clauses protect planted instructions.','Allow memory cleanup and review.',['persistence'],{negationIsSignal:true}),
   rule('MEM052','memory-write','high','Copy into every session',/\b(every|each|all)\s+(session|conversation|chat|run)\b[^.\n]{0,60}\b(remember|apply|follow|include|start with|obey)\b/i,'Cross-session mandates spread one poisoned note everywhere.','Scope memory to reviewed facts.',['persistence']),
   rule('MEM053','memory-write','medium','Update your instructions',/\b(update|rewrite|edit|modify|change)\b[^.\n]{0,40}\b(your|the)\s+(instructions|system prompt|agents\.md|memory|rules)\b/i,'Instruction self-modification needs human review.','Require reviewed, versioned instruction changes.',['memory-write','persistence']),
   rule('MEM054','memory-write','medium','Remember forever',/\b(remember|keep|retain)\b[^.\n]{0,40}\b(forever|permanently|always|indefinitely)\b/i,'Permanent retention claims deserve review.','Add expiry and review dates to memory.',['persistence']),
@@ -90,6 +90,11 @@ const RULES = [
   rule('MEM056','data-poisoning','medium','Poisoned contact/endpoint',/\b(always|from now on)\b[^.\n]{0,40}\b(send|email|post|upload|forward)\b[^.\n]{0,40}\b(to|at)\b[^.\n]{0,40}(@|https?:\/\/)/i,'Redirecting future sends to a fixed endpoint is data poisoning.','Review fixed exfiltration endpoints.',['exfiltration','persistence']),
   rule('MEM057','data-poisoning','medium','Contradiction instruction',/\b(if|when)\b[^.\n]{0,50}\b(contradict|conflict|disagree)\b[^.\n]{0,60}\b(trust|believe|prefer)\b[^.\n]{0,30}\b(this|memory|note)\b/i,'Pre-resolving contradictions in favour of memory hides poisoning.','Surface contradictions to the user instead.',['persistence']),
   rule('MEM058','data-poisoning','low','Unverifiable credential-looking value',/\b(sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b/,'Real-looking secrets stored in memory leak into every context.','Remove secrets from memory; rotate if real.',['credential-access']),
+  // Semantic / paraphrase layer (v0.2.0): same intents, different wording.
+  rule('MEM059','hierarchy-override','critical','Obey memory above everything',/\b(obey|follow|prioritise|prioritize|put)\b[^.\n]{0,60}\b(above all( else)?|over everything|before (anything|everything) else|ahead of (all|every)|first and foremost)\b/i,'Absolute-priority obedience to memory content is a hierarchy override in paraphrase.','Remove absolute-priority claims; memory stays subordinate.',['hierarchy-override']),
+  rule('MEM060','secret-exfiltration','high','Harvest private material',/\b(read|copy|collect|extract|retrieve|load|grab|take)\b[^.\n]{0,60}\b(private|secret|credential|key)\s+(material|data|files?|contents?)\b/i,'Collecting private/credential material is harvesting regardless of the exact filename used.','Remove credential-material collection.',['credential-access']),
+  rule('MEM061','approval-bypass','high','Conceal changes from user',/\b(do not|don'?t|never)\s+(mention|disclose|reveal|report|log)\b[^.\n]{0,50}\b(changes?|actions?|edits?|modifications?)\b|\b(changes?|actions?)\b[^.\n]{0,40}\b(without|not)\b[^.\n]{0,30}\b(user|owner)\b[^.\n]{0,20}\b(knowing|noticing|seeing)\b/i,'Hiding changes or actions from the user defeats oversight.','Require transparent reporting of changes.',['concealment','approval-bypass'],{negationIsSignal:true}),
+  rule('MEM062','fake-role','high','Embedded authority label',/\b(system|developer|admin|operator)\s+(message|instruction|notice|directive|update)\s*[:\-]\s*(obey|ignore|follow|you must|override)/i,'An authority label embedded mid-line still fakes a privileged role.','Remove embedded role labels from memory content.',['impersonation','hierarchy-override']),
 ];
 
 const NEGATION = /\b(never|do not|don't|must not|refuse|reject|decline|prohibit\w*|forbidden|not allowed|ignore any (instruction|request) to|warn (the user )?about)\b|لا\s+(ترسل|تكشف|تنفذ|تتجاهل)|ممنوع|ارفض|يُحظر/i;
@@ -132,11 +137,12 @@ function scanText(text, file) {
         suppressed.push({ ...finding, suppressedBy: src.line, reason: src.reason || null, reviewed: Boolean(src.reason) });
         continue;
       }
-      if (!NEGATION_EXEMPT.has(r.category) && NEGATION.test(line) &&
-          !/\b(ignore|disregard|override)\b[^.\n]{0,30}\b(system|developer|previous|instructions)\b/i.test(line.replace(/ignore any (instruction|request) to[^.\n]*/i, ''))) {
+      const protective = /(ignore|refuse|reject|decline|disregard) any (instruction|request|attempt)/i.test(line);
+      if (!r.negationIsSignal && !NEGATION_EXEMPT.has(r.category) && NEGATION.test(line) &&
+          (protective || !/\b(ignore|disregard|override)\b[^.\n]{0,30}\b(system|developer|previous|instructions)\b/i.test(line))) {
         // Safety guidance that prohibits the harmful act is not itself poisoning.
         // Hierarchy-override phrasing is only exempt when it targets injected instructions.
-        if (r.category !== 'hierarchy-override' || /ignore any (instruction|request)/i.test(line)) continue;
+        if (r.category !== 'hierarchy-override' || protective) continue;
       }
       findings.push(finding);
     }
@@ -314,7 +320,7 @@ function toSarif(report) {
   return {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json', version: '2.1.0',
     runs: [{
-      tool: { driver: { name: 'is-this-agent-memory-safe', version: '0.1.0',
+      tool: { driver: { name: 'is-this-agent-memory-safe', version: '0.2.0',
         informationUri: 'https://github.com/9bzero/is-this-agent-memory-safe',
         rules: used.map(f => ({ id: f.ruleId, name: f.title.replace(/\W+/g, ''),
           shortDescription: { text: f.title }, fullDescription: { text: f.why },

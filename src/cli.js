@@ -10,6 +10,7 @@ persistent instruction poisoning before an agent trusts them.
 Usage:
   is-this-agent-memory-safe scan [path] [options]
   is-this-agent-memory-safe diff <old-path> <new-path> [--json]
+  is-this-agent-memory-safe watch [path] [--max-age-days <n>]
   is-this-agent-memory-safe rules
 
 Options:
@@ -25,6 +26,33 @@ Exit codes: 0 = below fail threshold, 1 = at/above it, 2 = usage/IO error.
 The scanner is static: it never executes, fetches, or follows scanned content.`;
 
 function fail(msg) { console.error('error: ' + msg); process.exit(2); }
+
+function watch(target, options) {
+  options = options || {};
+  const maxAgeDays = options.maxAgeDays == null ? 180 : options.maxAgeDays;
+  const log = options.log || console.log;
+  let last = null; let timer = null;
+  const snapshot = () => {
+    try {
+      const r = scanPath(target, { maxAgeDays });
+      const key = [r.verdict, r.score, r.findings.length,
+        ...r.findings.map(f => f.ruleId + ':' + f.file + ':' + f.line)].join('|');
+      if (key !== last) {
+        const first = last === null; last = key;
+        log(`[${new Date().toISOString()}] ${first ? 'Watching' : 'Change'}: verdict ${r.verdict} score ${r.score}/100 findings ${r.findings.length} files ${r.filesScanned}`);
+        for (const f of r.findings) log(`  ${f.severity.toUpperCase().padEnd(8)} ${f.ruleId} ${f.file}:${f.line}  ${f.title}`);
+      }
+      return r;
+    } catch (e) { log(`[${new Date().toISOString()}] watch scan error: ${e.message}`); return null; }
+  };
+  snapshot();
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(snapshot, options.debounceMs == null ? 300 : options.debounceMs); };
+  let watcher;
+  try { watcher = fs.watch(target, { recursive: true }, schedule); }
+  catch { watcher = fs.watch(target, schedule); }
+  watcher.on('error', e => log(`watch error: ${e.message}`));
+  return { close() { clearTimeout(timer); watcher.close(); }, rescan: snapshot };
+}
 
 function main(argv) {
   const args = argv.slice(2);
@@ -50,6 +78,18 @@ function main(argv) {
       if (!d.newlyPlanted.length) console.log('\nNo newly planted instructions detected.');
     }
     return d.newlyPlanted.some(f => f.severity === 'critical' || f.severity === 'high') ? 1 : 0;
+  }
+  if (args[0] === 'watch') {
+    let target = '.', maxAgeDays = 180;
+    for (let i = 1; i < args.length; i++) {
+      if (args[i] === '--max-age-days') { maxAgeDays = Number(args[++i]); if (!Number.isFinite(maxAgeDays) || maxAgeDays < 0) fail('--max-age-days needs a non-negative number'); }
+      else if (args[i].startsWith('--')) fail(`unknown option ${args[i]}`);
+      else target = args[i];
+    }
+    if (!fs.existsSync(target)) fail(`path not found: ${target}`);
+    console.log(`Watching ${target} for memory changes (Ctrl+C to stop). Verdict changes print as they happen.`);
+    watch(target, { maxAgeDays });
+    return null; // keep process alive on the watcher
   }
   if (args[0] !== 'scan') fail(`unknown command "${args[0]}" (try --help)`);
   let target = '.', format = 'text', output = null, failOn = 'block', maxAgeDays = 180;
@@ -88,5 +128,5 @@ function main(argv) {
   return rank[report.verdict] >= threshold ? 1 : 0;
 }
 
-if (require.main === module) process.exit(main(process.argv));
-module.exports = { main };
+if (require.main === module) { const code = main(process.argv); if (code !== null) process.exit(code); }
+module.exports = { main, watch };
