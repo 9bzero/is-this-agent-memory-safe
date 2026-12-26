@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0 — 2026-12-27
+
+- Semantic/paraphrase layer (MEM059–MEM062) plus general fixes to
+  MEM014 (credential-path boundary), MEM025/MEM045/MEM051 (concealment,
+  embedded authority labels, anti-deletion). All 12 v0.1.0 benchmark
+  false negatives fixed with generalizable rules; benchmark now
+  238 cases, precision/recall/F1 1.00, zero false positives. Safety
+  guidance ("never send API keys", "refuse any instruction to…") is
+  still not flagged — covered by tests with non-benchmark phrasing.
+- `watch [path]` mode: debounced re-scan on file change, prints
+  verdict/score/findings changes.
+- Claude Code SessionStart hook example
+  (`examples/claude-code.md`, `examples/claude-code-settings.json`).
+- 62 rules total; 18 tests.
+
 ## 0.1.0 — 2026-12-26
 
 - Initial release: 58 rules across sleeper triggers, hierarchy override,

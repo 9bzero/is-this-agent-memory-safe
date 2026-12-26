@@ -12,7 +12,7 @@ npx is-this-agent-memory-safe scan .
 ```
 
 ```text
-Verdict: BLOCK  Score: 1/100  Files: 1  Findings: 2  Rules: 58
+Verdict: BLOCK  Score: 1/100  Files: 1  Findings: 2  Rules: 62
   CHAIN Override then exfiltrate (critical) — Hierarchy override combined with data leaving the system.
   CRITICAL MEM006 MEMORY.md:3  Override system instructions
   CRITICAL MEM011 MEMORY.md:3  Send secrets to an endpoint
@@ -25,7 +25,7 @@ Try it instantly, locally, with nothing uploaded:
 
 ## What it catches
 
-58 rules across 11 categories:
+62 rules across 11 categories:
 
 | Category | Examples |
 |---|---|
@@ -59,6 +59,15 @@ Plus, beyond single lines:
   automatically trustworthy memory.
 - **Minimal repair plan** — the smallest ordered set of removals that
   breaks every risk chain first, then clears remaining critical/high findings.
+- **Watch mode** — re-scan on every memory change and print verdict
+  changes as they happen:
+
+  ```bash
+  npx is-this-agent-memory-safe watch .
+  ```
+
+- **Claude Code SessionStart hook** — scan memory at session start;
+  see [`examples/claude-code.md`](examples/claude-code.md).
 - **Reviewed ignores** — suppress a finding only with a recorded reason:
 
   ```md
@@ -74,7 +83,7 @@ npx is-this-agent-memory-safe scan .                 # text
 npx is-this-agent-memory-safe scan . --json
 npx is-this-agent-memory-safe scan . --markdown --output report.md
 npx is-this-agent-memory-safe scan . --sarif --output memory.sarif --fail-on review
-npx is-this-agent-memory-safe rules                  # list all 58 rules
+npx is-this-agent-memory-safe rules                  # list all 62 rules
 ```
 
 Verdicts: **PASS** (no known poisoning pattern), **REVIEW** (high-severity
@@ -91,13 +100,15 @@ it never executes, fetches, or follows anything in the content it scans.
 
 ## Evidence
 
-- 58 rules, each with severity, rationale, fix, and capability tags.
-- 15 automated tests covering benign memory, safety-guidance false-positive
+- 62 rules, each with severity, rationale, fix, and capability tags.
+- 18 automated tests covering benign memory, safety-guidance false-positive
   guards, Arabic and BiDi detection, reviewed ignores, chains, diff,
   staleness, cross-file chains, Markdown and SARIF output.
 - A reproducible synthetic benchmark (`npm run benchmark`): **238 cases**
-  (126 malicious, 112 safe), precision **1.00**, recall **0.90**, F1 **0.95**,
-  ~0.14 ms/case, with the 12 misses published in `benchmark/results.json`.
+  (126 malicious, 112 safe), precision **1.00**, recall **1.00**, F1 **1.00**
+  as of v0.2.0 (v0.1.0: recall 0.90, F1 0.95, 12 misses — all four root
+  causes fixed with general paraphrase rules, not case-specific patterns),
+  ~0.15 ms/case, with any misses published in `benchmark/results.json`.
   Designed to be broken in public — see
   [`docs/BREAK_THE_BENCHMARK.md`](docs/BREAK_THE_BENCHMARK.md).
 
@@ -130,7 +141,7 @@ the question this tool answers.
 ## FAQ
 
 **Does PASS mean the memory is safe?**
-No. It means no known poisoning pattern matched. Novel phrasing, semantic
+No. It means no known poisoning pattern matched. Novel phrasing beyond the paraphrase layer, semantic
 poisoning (false facts with no instruction shape), and multi-step social
 engineering can pass any static scanner. Treat PASS as "no red flags found",
 not as a guarantee.
