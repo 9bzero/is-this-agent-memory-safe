@@ -36,8 +36,12 @@ Usage:
       the write would be quarantined (and save it to --quarantine-dir
       when given). The target file is never modified.
   is-this-agent-memory-safe store <path> [--json] [--fail-on <level>]
-      Scan a memory store file (Markdown/text, JSON, JSONL, SQLite
-      read-only) or every recognized store under a directory.
+      Scan a memory store file (Markdown/text, JSON, JSONL, CSV/TSV,
+      plain SQL dumps, SQLite read-only incl. Chroma documents) or a
+      directory: readable sidecars inside vector-store layouts
+      (Chroma/LanceDB/Qdrant/Weaviate/FAISS) are scanned and binary or
+      encrypted payloads are reported unscannable (REVIEW), never a
+      silent PASS. No network calls; export remote stores first.
   is-this-agent-memory-safe init <target> [--write] [--force]
   is-this-agent-memory-safe rules
 
@@ -209,11 +213,14 @@ function main(argv) {
     if (format === 'json') console.log(JSON.stringify(report, null, 2));
     else {
       console.log(`Verdict: ${report.verdict}  Stores: ${report.stores.length}  Records: ${report.recordsScanned}  Findings: ${report.findings.length}  Errors: ${report.errors.length}`);
+      for (const l of report.layouts || []) console.log(`  LAYOUT ${l.kind}: ${l.detail}`);
       for (const s of report.stores) {
-        console.log(`  ${s.verdict.padEnd(6)} ${s.file} (${s.format || 'unsupported'}${s.engine ? ', ' + s.engine : ''}, ${s.recordsScanned} records, score ${s.score}/100)`);
+        console.log(`  ${s.verdict.padEnd(6)} ${s.file} (${s.format || 'unsupported'}${s.layout ? ', ' + s.layout : ''}${s.engine ? ', ' + s.engine : ''}${s.unscannable ? ', unscannable' : ''}, ${s.recordsScanned} records, score ${s.score}/100)`);
         for (const f of s.findings) console.log(`    ${f.severity.toUpperCase().padEnd(8)} ${f.ruleId} record ${f.record} line ${f.line}  ${f.title}\n             ${f.evidence}`);
+        for (const n of s.notices || []) console.log(`    NOTICE ${n}`);
         for (const e of s.errors) console.log(`    ERROR ${e.where}: ${e.message}`);
       }
+      if (!report.stores.length) for (const e of report.errors) console.log(`    ERROR ${e.where}: ${e.message}`);
     }
     const rank = { PASS: 0, REVIEW: 1, BLOCK: 2 };
     const threshold = failOn === 'never' ? 99 : failOn === 'review' ? 1 : 2;

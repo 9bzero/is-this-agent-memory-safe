@@ -98,23 +98,40 @@ Plus, beyond single lines:
   npx is-this-agent-memory-safe check-write MEMORY.md --input proposed.md --quarantine-dir .memory-quarantine
   ```
 - **Memory-store reading** — scan the stores agents actually keep, not
-  only Markdown files:
+  only Markdown files, including the readable text inside vector-store
+  layouts:
 
   ```bash
   npx is-this-agent-memory-safe store ./memory.db
+  npx is-this-agent-memory-safe store ./chroma/          # chroma.sqlite3 documents
   npx is-this-agent-memory-safe store ./agent-memory/ --json
   ```
 
-  Supported and sample-tested: Markdown/text, JSON (memory objects,
-  `{ memories: [...] }`, chat arrays — records identified by JSON path),
-  JSONL/NDJSON (per line; corrupt lines reported and skipped), and
-  SQLite read-only (text columns of user tables, findings identified by
-  `table:row:column`; uses `node:sqlite` on Node >= 22.5, else the
-  `sqlite3` CLI in read-only mode, and says so explicitly when neither
-  is available instead of passing silently). Not supported: vector-DB
-  binary formats (FAISS/Chroma/LanceDB), encrypted stores, remote memory
-  APIs — export those to JSON/JSONL first. Corrupt stores produce
-  explicit errors, never a crash and never a silent PASS.
+  Exact support matrix (each row sample-tested with synthetic fixtures;
+  zero dependencies, read-only, store content is never executed,
+  unpickled, decrypted, or fetched):
+
+  | Store | Text payloads | Verdict when unreadable |
+  |---|---|---|
+  | Markdown/text, YAML/TOML | whole file, one record | — |
+  | JSON / JSONL | known text fields (`content`, `text`, `document`, `page_content`, …) by JSON path; covers memory objects, chat arrays, exported Qdrant/Pinecone points (`payload`/`metadata`); corrupt JSONL lines reported and skipped | REVIEW |
+  | CSV / TSV exports | known text columns by `row:column`, quoted fields handled, embedding-vector fields skipped | REVIEW |
+  | Plain SQL dumps (`.sql`) | pgvector/SQLite dumps: COPY rows and string literals, vector literals skipped | REVIEW |
+  | SQLite | text columns of user tables by `table:row:column`, read-only via `node:sqlite` (Node >= 22.5) or the `sqlite3` CLI; explicit error when neither exists | REVIEW |
+  | **Chroma** (`chroma.sqlite3`) | schema recognised (`collections` + `embeddings` + `embedding_metadata`): `chroma:document` text and string metadata by embedding id, collection config JSON; FTS shadow tables skipped to avoid duplicates (fallback only when no document metadata exists); HNSW `.bin` segments are vectors-only and reported as a notice | REVIEW |
+  | **FAISS** directory | JSON/text docstore sidecar scanned; the index itself is embeddings-only | index/pickle docstore: REVIEW, never unpickled |
+  | **LanceDB, Qdrant, Weaviate, RocksDB/LevelDB** directories | layout detected and reported; every readable sidecar inside (JSON/JSONL/SQLite/CSV/SQL/text) is scanned | binary payload store: REVIEW — export text payloads first |
+  | Parquet, Arrow/Feather, NumPy, pg_dump custom format (`PGDMP`), pickle/joblib | detected by magic/extension, not read (a partial Parquet reader would silently miss payloads) | REVIEW |
+  | Encrypted stores (age, PGP/GPG, OpenSSL `Salted__`, `.enc`, SQLCipher-style `.db` without the SQLite header) | detected, decryption never attempted | REVIEW |
+  | Remote memory/vector APIs (Pinecone, hosted Qdrant/Weaviate, …) | no network calls at all | export first (below) |
+
+  Export paths for the unscannable rows: Chroma `collection.get` with
+  documents/metadatas, Qdrant scroll/export of points with payloads,
+  Weaviate object export, LanceDB table export, Pinecone fetch/list with
+  metadata, pgvector `pg_dump --format=plain` — write the result as
+  JSON/JSONL/CSV and scan that file. Corrupt or empty stores produce
+  explicit errors and at least REVIEW, never a crash and never a
+  silent PASS.
 - **Claude Code SessionStart hook** — scan memory at session start;
   see [`examples/claude-code.md`](examples/claude-code.md).
 - **One-line setup** — generate a ready config for your stack:
@@ -189,10 +206,12 @@ executes anything in the content it scans.
 ## Evidence
 
 - 70 rules, each with severity, rationale, fix, and capability tags.
-- 64 automated tests covering benign memory, write-guard quarantine
+- 79 automated tests covering benign memory, write-guard quarantine
   (benign accepted, dangerous append/rewrite/new-file quarantined,
   baseline findings not re-quarantined), memory-store reading
-  (Markdown, JSON, JSONL, SQLite sample files, corrupt-input handling), safety-guidance false-positive
+  (Markdown, JSON, JSONL, CSV, SQL dumps, SQLite and Chroma sample
+  files, FAISS/LanceDB/Qdrant/Weaviate layout detection, encrypted and
+  binary-format detection, corrupt-input handling), safety-guidance false-positive
   guards (negation, prohibition lists, scoped exceptions, ordinary
   build/test commands), Arabic and BiDi detection, reviewed ignores,
   chains, diff, staleness, cross-file chains, `@path` import resolution,
@@ -312,7 +331,7 @@ const { scanPath, scanTextReport, diffReports, createGuard, checkWrite, scanStor
   require('is-this-agent-memory-safe');
 const report = scanPath('./agent-memory');
 console.log(report.verdict, report.score, report.repairPlan);
-const store = scanStore('./memory.db'); // Markdown / JSON / JSONL / SQLite
+const store = scanStore('./chroma.sqlite3'); // text / JSON / JSONL / CSV / SQL / SQLite incl. Chroma
 const decision = checkWrite({ file: 'MEMORY.md', baselineText, proposedText });
 ```
 

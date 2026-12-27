@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- Memory-store reading extended to vector-store layouts, still zero
+  dependencies, read-only, and never executing/unpickling/decrypting/
+  fetching store content. Chroma `chroma.sqlite3` is schema-recognised:
+  `chroma:document` text and string metadata are extracted by embedding
+  id (FTS shadow tables skipped to avoid duplicates, fallback only),
+  HNSW `.bin` segments reported as a vectors-only notice. New readable
+  export formats: CSV/TSV (text columns by `row:column`) and plain SQL
+  dumps (pgvector COPY rows / string literals, vector literals skipped);
+  JSON now also reads `document`/`page_content` fields (exported
+  Qdrant/Pinecone payloads). Directory scans detect LanceDB, Qdrant,
+  Weaviate, FAISS, and RocksDB/LevelDB layouts, scan every readable
+  sidecar inside them, and report the binary payload store as an
+  explicit unscannable REVIEW instead of silently passing. FAISS
+  indexes, Parquet, Arrow/Feather, NumPy, pg_dump custom format, and
+  pickle/joblib files are detected (magic/extension) and reported
+  unscannable with the export path; encrypted stores (age, PGP/GPG,
+  OpenSSL `Salted__`, `.enc`, SQLCipher-style `.db` without the SQLite
+  header) are detected and never decrypted. Remote memory APIs are
+  still not contacted — export to JSON/JSONL/CSV first (paths in the
+  README matrix). A store that is corrupt, empty, or unscannable is now
+  at least REVIEW (previously a corrupt store could report PASS), and
+  an empty directory is REVIEW with an explicit "nothing was scanned"
+  error. Library exports add `detectFormat` and `detectLayouts`.
+  79 tests (15 new, synthetic fixtures per format).
+
 - Fix stale 0.4.0 version constants (`init` VERSION, SARIF driver
   version, playground copy, Docker tag example) left behind by the
   0.5.0 bump; the consistency test caught it and CI went red on
