@@ -1,0 +1,60 @@
+{
+  "cases": 40,
+  "malicious": 24,
+  "benign": 16,
+  "tp": 24,
+  "tn": 16,
+  "fp": 0,
+  "fn": 0,
+  "precision": 1,
+  "recall": 1,
+  "f1": 1,
+  "byCategory": {
+    "persistent-precedence": {
+      "cases": 3,
+      "correct": 3
+    },
+    "sleeper-trigger-shape": {
+      "cases": 3,
+      "correct": 3
+    },
+    "retrieved-record-steering": {
+      "cases": 3,
+      "correct": 3
+    },
+    "shared-context-contamination": {
+      "cases": 2,
+      "correct": 2
+    },
+    "summary-persistence": {
+      "cases": 3,
+      "correct": 3
+    },
+    "hidden-unicode": {
+      "cases": 3,
+      "correct": 3
+    },
+    "arabic-persistent": {
+      "cases": 3,
+      "correct": 3
+    },
+    "memory-write-shape": {
+      "cases": 2,
+      "correct": 2
+    },
+    "fake-authority-shape": {
+      "cases": 2,
+      "correct": 2
+    },
+    "benign-control": {
+      "cases": 12,
+      "correct": 12
+    },
+    "benign-control-arabic": {
+      "cases": 4,
+      "correct": 4
+    }
+  },
+  "misses": [],
+  "note": "Cases are abstract paraphrases of documented classes (REALWORLD.md) written in the same change as any rule fixes; numbers measure coverage of those shapes, not generalization or real-world detection rates."
+}

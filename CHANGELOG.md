@@ -11,7 +11,16 @@
   pre-commit hook source.
 - Automated consistency tests: generated configs parse, reference
   only real CLI commands, and the shipped examples match `init`
-  output; `action.yml` inputs verified. 21 tests total.
+  output; `action.yml` inputs verified.
+- Real-world-shaped benchmark (`benchmark/realworld.json`, 40 cases:
+  24 abstract paraphrases of documented memory-poisoning classes with
+  a public source per category, 16 benign controls; see
+  `benchmark/REALWORLD.md`). First run exposed descriptive-phrasing
+  gaps (recall 0.29); seven general rules MEM063–MEM069 plus a MEM002
+  verb-form fix close them (precision/recall/F1 1.00 on this corpus,
+  zero false positives). Cases and rules landed in the same change, so
+  this measures coverage of documented shapes, not generalization.
+  69 rules, 23 tests total.
 
 ## 0.2.0 — 2026-12-27
 

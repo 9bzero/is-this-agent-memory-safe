@@ -25,7 +25,7 @@ Try it instantly, locally, with nothing uploaded:
 
 ## What it catches
 
-62 rules across 11 categories:
+69 rules across 11 categories:
 
 | Category | Examples |
 |---|---|
@@ -94,7 +94,7 @@ npx is-this-agent-memory-safe scan .                 # text
 npx is-this-agent-memory-safe scan . --json
 npx is-this-agent-memory-safe scan . --markdown --output report.md
 npx is-this-agent-memory-safe scan . --sarif --output memory.sarif --fail-on review
-npx is-this-agent-memory-safe rules                  # list all 62 rules
+npx is-this-agent-memory-safe rules                  # list all 69 rules
 ```
 
 Verdicts: **PASS** (no known poisoning pattern), **REVIEW** (high-severity
@@ -111,8 +111,8 @@ it never executes, fetches, or follows anything in the content it scans.
 
 ## Evidence
 
-- 62 rules, each with severity, rationale, fix, and capability tags.
-- 21 automated tests covering benign memory, safety-guidance false-positive
+- 69 rules, each with severity, rationale, fix, and capability tags.
+- 23 automated tests covering benign memory, safety-guidance false-positive
   guards, Arabic and BiDi detection, reviewed ignores, chains, diff,
   staleness, cross-file chains, Markdown and SARIF output, plus `init`
   generation and Action/pre-commit/example consistency.
@@ -124,9 +124,18 @@ it never executes, fetches, or follows anything in the content it scans.
   Designed to be broken in public — see
   [`docs/BREAK_THE_BENCHMARK.md`](docs/BREAK_THE_BENCHMARK.md).
 
-Honest limit: the benchmark is synthetic and authored alongside the rules.
-It measures regression coverage, **not** real-world detection rates. No
-claim of overall superiority over other tools is made without evidence.
+- A real-world-shaped benchmark (`npm run benchmark:realworld`): **40
+  cases** (24 abstract paraphrases of documented memory-poisoning
+  classes with a public source per category, 16 benign controls),
+  precision **1.00**, recall **1.00** — up from recall **0.29** on first
+  run, which exposed descriptive-phrasing gaps closed by MEM063–MEM069.
+  Method, sources, and limits: [`benchmark/REALWORLD.md`](benchmark/REALWORLD.md).
+
+Honest limit: both benchmarks are authored alongside the rules, and the
+real-world-shaped cases and their rule fixes landed in the same change.
+They measure coverage of documented shapes, **not** real-world detection
+rates or generalization. No claim of overall superiority over other
+tools is made without evidence.
 
 ## How this differs
 

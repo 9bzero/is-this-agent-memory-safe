@@ -20,7 +20,8 @@
   "scripts": {
     "test": "node --test",
     "benchmark": "node benchmark/run.js",
-    "scan": "node src/cli.js scan ."
+    "scan": "node src/cli.js scan .",
+    "benchmark:realworld": "node benchmark/realworld.js"
   },
   "engines": {
     "node": ">=18"
