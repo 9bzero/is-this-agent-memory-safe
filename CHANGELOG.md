@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fix stale 0.4.0 version constants (`init` VERSION, SARIF driver
+  version, playground copy, Docker tag example) left behind by the
+  0.5.0 bump; the consistency test caught it and CI went red on
+  9ede77c. No behaviour change.
+
 ## 0.5.0 — 2026-12-27
 
 Write interception and memory-store reading, closing the two gaps a

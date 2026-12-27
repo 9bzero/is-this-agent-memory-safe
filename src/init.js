@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const SCAN = 'npx -y is-this-agent-memory-safe scan . --fail-on review';
 const WARNING = "WARNING: agent memory failed the safety scan. Review AGENTS.md / CLAUDE.md / MEMORY.md before trusting stored instructions.";
 
