@@ -245,6 +245,20 @@ const report = scanPath('./agent-memory');
 console.log(report.verdict, report.score, report.repairPlan);
 ```
 
+## Docker and distribution
+
+```bash
+docker build -t is-this-agent-memory-safe .
+docker run --rm -v "$PWD:/scan:ro" is-this-agent-memory-safe scan /scan
+```
+
+The image (`node:22-alpine`, unprivileged `node` user, CLI entrypoint) is
+built from source and not published to a registry yet. This repository
+also ships a root `SKILL.md` for agent-skill directories. Packaging and
+marketplace status, including why there is deliberately no MCP Registry
+listing for this scanner, are documented in
+[docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+
 ## License
 
 MIT © s

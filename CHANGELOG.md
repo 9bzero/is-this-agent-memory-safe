@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Distribution surface: `Dockerfile` (`node:22-alpine`, unprivileged
+  `node` user, CLI entrypoint, read-only `/scan` mount documented),
+  `.dockerignore`, a root `SKILL.md` for agent-skill directories, and
+  `docs/DISTRIBUTION.md` documenting packaging status and why this
+  scanner deliberately has no MCP Registry listing. Structural tests
+  keep the Dockerfile, `SKILL.md`, and distribution docs consistent with
+  `package.json`.
+
 ## 0.4.0 — 2026-12-27
 
 Context and coverage fixes from a small anonymized field check on 24
