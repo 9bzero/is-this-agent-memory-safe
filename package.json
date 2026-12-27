@@ -16,7 +16,9 @@
     "README.md",
     "README.ar.md",
     "LICENSE",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "Dockerfile",
+    "SKILL.md"
   ],
   "scripts": {
     "test": "node --test",

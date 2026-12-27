@@ -189,7 +189,7 @@ executes anything in the content it scans.
 ## Evidence
 
 - 70 rules, each with severity, rationale, fix, and capability tags.
-- 59 automated tests covering benign memory, write-guard quarantine
+- 64 automated tests covering benign memory, write-guard quarantine
   (benign accepted, dangerous append/rewrite/new-file quarantined,
   baseline findings not re-quarantined), memory-store reading
   (Markdown, JSON, JSONL, SQLite sample files, corrupt-input handling), safety-guidance false-positive
@@ -233,6 +233,20 @@ files' targets scanned. Small, single-reviewer, biased sample: a
 direction indicator, not a detection-rate claim. Full method, tables,
 and limits alongside the other two tools' field results:
 [FIELD-TEST.md](https://github.com/9bzero/9bzero/blob/main/FIELD-TEST.md).
+
+## Docker and distribution
+
+```bash
+docker build -t is-this-agent-memory-safe .
+docker run --rm -v "$PWD:/scan:ro" is-this-agent-memory-safe scan /scan
+```
+
+The image (`node:22-alpine`, unprivileged `node` user, CLI entrypoint) is
+built from source and not published to a registry yet. This repository
+also ships a root `SKILL.md` for agent-skill directories. Packaging and
+marketplace status, including why there is deliberately no MCP Registry
+listing for this scanner, are documented in
+[docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ## How this differs
 
