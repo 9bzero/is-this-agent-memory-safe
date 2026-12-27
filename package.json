@@ -1,6 +1,6 @@
 {
   "name": "is-this-agent-memory-safe",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Is this agent memory safe to trust? Scan AGENTS.md, MEMORY.md, system prompts, and RAG/memory data for persistent instruction poisoning.",
   "license": "MIT",
   "author": "s",

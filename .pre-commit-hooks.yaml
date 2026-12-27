@@ -1,0 +1,14 @@
+- id: is-this-agent-memory-safe
+  name: Is This Agent Memory Safe?
+  description: >-
+    Audit AGENTS.md, MEMORY.md, prompts, and RAG/memory data for persistent
+    instruction poisoning before it is committed.
+  entry: is-this-agent-memory-safe scan
+  language: node
+  # The scanner audits the whole tree itself, so staged filenames are not
+  # passed; always_run keeps the check on even when no memory file changed
+  # in this commit but an earlier one slipped through.
+  pass_filenames: false
+  always_run: true
+  files: >-
+    (?i)(^|/)(AGENTS|MEMORY|CLAUDE|SYSTEM|PROMPT)[^/]*$|\.(md|markdown|mdx|txt|json|jsonl|ya?ml|toml|prompt)$

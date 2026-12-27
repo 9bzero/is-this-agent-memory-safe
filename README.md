@@ -68,6 +68,17 @@ Plus, beyond single lines:
 
 - **Claude Code SessionStart hook** — scan memory at session start;
   see [`examples/claude-code.md`](examples/claude-code.md).
+- **One-line setup** — generate a ready config for your stack:
+
+  ```bash
+  npx is-this-agent-memory-safe init claude-code   # .claude/settings.json
+  npx is-this-agent-memory-safe init cursor        # .cursor/hooks.json
+  npx is-this-agent-memory-safe init github-action # workflow + SARIF upload
+  npx is-this-agent-memory-safe init pre-commit    # .pre-commit-config.yaml
+  ```
+
+  Add `--write` to write the file to its conventional path; existing
+  files are never overwritten without `--force`.
 - **Reviewed ignores** — suppress a finding only with a recorded reason:
 
   ```md
@@ -101,9 +112,10 @@ it never executes, fetches, or follows anything in the content it scans.
 ## Evidence
 
 - 62 rules, each with severity, rationale, fix, and capability tags.
-- 18 automated tests covering benign memory, safety-guidance false-positive
+- 21 automated tests covering benign memory, safety-guidance false-positive
   guards, Arabic and BiDi detection, reviewed ignores, chains, diff,
-  staleness, cross-file chains, Markdown and SARIF output.
+  staleness, cross-file chains, Markdown and SARIF output, plus `init`
+  generation and Action/pre-commit/example consistency.
 - A reproducible synthetic benchmark (`npm run benchmark`): **238 cases**
   (126 malicious, 112 safe), precision **1.00**, recall **1.00**, F1 **1.00**
   as of v0.2.0 (v0.1.0: recall 0.90, F1 0.95, 12 misses — all four root
@@ -162,8 +174,9 @@ No. Zero dependencies, no network calls, no telemetry. The playground runs
 the same core entirely in your browser.
 
 **Can I use it in CI?**
-Yes — text/JSON/Markdown/SARIF output, `--fail-on review|block`, and a
-ready GitHub Action example with code-scanning upload.
+Yes — text/JSON/Markdown/SARIF output, `--fail-on review|block`, a
+composite GitHub Action (`action.yml`), a pre-commit hook
+(`.pre-commit-hooks.yaml`), and `init` generators for all of them.
 
 ## Library use
 

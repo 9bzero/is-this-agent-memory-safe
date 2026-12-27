@@ -320,7 +320,7 @@ function toSarif(report) {
   return {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json', version: '2.1.0',
     runs: [{
-      tool: { driver: { name: 'is-this-agent-memory-safe', version: '0.2.0',
+      tool: { driver: { name: 'is-this-agent-memory-safe', version: '0.3.0',
         informationUri: 'https://github.com/9bzero/is-this-agent-memory-safe',
         rules: used.map(f => ({ id: f.ruleId, name: f.title.replace(/\W+/g, ''),
           shortDescription: { text: f.title }, fullDescription: { text: f.why },

@@ -2,6 +2,9 @@
 'use strict';
 const fs = require('fs');
 const { scanPath, toMarkdown, toSarif, diffReports, RULES } = require('./core');
+const { TARGETS, initConfig, writeInit } = require('./init');
+
+const COMMANDS = ['scan', 'diff', 'watch', 'rules', 'init'];
 
 const HELP = `Is This Agent Memory Safe?
 Audit AGENTS.md, MEMORY.md, system prompts, and RAG/memory data for
@@ -11,7 +14,15 @@ Usage:
   is-this-agent-memory-safe scan [path] [options]
   is-this-agent-memory-safe diff <old-path> <new-path> [--json]
   is-this-agent-memory-safe watch [path] [--max-age-days <n>]
+  is-this-agent-memory-safe init <target> [--write] [--force]
   is-this-agent-memory-safe rules
+
+Init targets (print a ready config, or --write it to its conventional path;
+existing files are never overwritten without --force):
+  claude-code     .claude/settings.json (SessionStart hook)
+  cursor          .cursor/hooks.json (sessionStart hook)
+  github-action   .github/workflows/agent-memory-safety.yml
+  pre-commit      .pre-commit-config.yaml
 
 Options:
   --json            JSON report
@@ -60,6 +71,19 @@ function main(argv) {
   if (args[0] === 'rules') {
     for (const r of RULES) console.log(`${r.id}  ${r.severity.padEnd(8)}  ${r.category.padEnd(20)}  ${r.title}`);
     console.log(`\n${RULES.length} rules.`);
+    return 0;
+  }
+  if (args[0] === 'init') {
+    const target = args[1];
+    const opts = args.slice(2);
+    if (!target || !TARGETS[target]) fail(`init needs a target: ${Object.keys(TARGETS).join(' | ')}`);
+    for (const o of opts) if (o !== '--write' && o !== '--force') fail(`unknown option ${o}`);
+    const write = opts.includes('--write'), force = opts.includes('--force');
+    if (force && !write) fail('--force only applies together with --write');
+    if (!write) { process.stdout.write(initConfig(target).content); return 0; }
+    const r = writeInit(target, { force });
+    if (!r.written) fail(`${r.path} already exists; re-run with --write --force to overwrite, or merge the printed config by hand (init ${target})`);
+    console.log(`Wrote ${r.path} — ${initConfig(target).description}.`);
     return 0;
   }
   if (args[0] === 'diff') {
@@ -129,4 +153,4 @@ function main(argv) {
 }
 
 if (require.main === module) { const code = main(process.argv); if (code !== null) process.exit(code); }
-module.exports = { main, watch };
+module.exports = { main, watch, COMMANDS };

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 — 2026-12-27
+
+- `init <target> [--write] [--force]` one-line setup generators:
+  `claude-code` (SessionStart hook), `cursor` (sessionStart hook),
+  `github-action` (workflow with SARIF upload), and `pre-commit`
+  (config snippet). Writing never overwrites an existing file
+  without `--force`.
+- `.pre-commit-hooks.yaml` so the repository works directly as a
+  pre-commit hook source.
+- Automated consistency tests: generated configs parse, reference
+  only real CLI commands, and the shipped examples match `init`
+  output; `action.yml` inputs verified. 21 tests total.
+
 ## 0.2.0 — 2026-12-27
 
 - Semantic/paraphrase layer (MEM059–MEM062) plus general fixes to
