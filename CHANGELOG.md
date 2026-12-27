@@ -1,14 +1,39 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-27
 
-- Distribution surface: `Dockerfile` (`node:22-alpine`, unprivileged
-  `node` user, CLI entrypoint, read-only `/scan` mount documented),
-  `.dockerignore`, a root `SKILL.md` for agent-skill directories, and
-  `docs/DISTRIBUTION.md` documenting packaging status and why this
-  scanner deliberately has no MCP Registry listing. Structural tests
-  keep the Dockerfile, `SKILL.md`, and distribution docs consistent with
-  `package.json`.
+Write interception and memory-store reading, closing the two gaps a
+competitor comparison named plainly: no live write interception and no
+reading of common memory stores.
+
+- `guard [path...] [--quarantine-dir <dir>] [--fail-on block|review]
+  [--poll-ms <n>]`: baselines watched memory files, then intercepts
+  writes. A write introducing new critical/high findings (medium too
+  with `--fail-on review`) is quarantined — blocked content copied
+  verbatim to `.memory-quarantine/` with a JSON findings sidecar, file
+  restored to baseline (append-only writes lose only the appended
+  chunk; a brand-new blocked file is preserved in quarantine and
+  removed from place). Benign writes are accepted as the new baseline.
+  Baseline content is reported, not quarantined; deletions are
+  reported, not prevented; symlinks/binary/oversized files are skipped
+  with an explicit event. Filesystem interception within the poll
+  interval, not a kernel/MCP write gate — stated in the README.
+- `check-write <file> [--input <file>] [--quarantine-dir <dir>]`: a
+  pre-write gate for hooks. Compares proposed content against the
+  file's current content, exits 1 when the write would be quarantined,
+  never modifies the target.
+- `store <path> [--json] [--fail-on <level>]`: scans memory stores —
+  Markdown/text, JSON (records by JSON path), JSONL/NDJSON (corrupt
+  lines reported and skipped), and SQLite read-only (text columns,
+  findings by `table:row:column`; `node:sqlite` on Node >= 22.5, else
+  the `sqlite3` CLI read-only, explicit error when neither exists).
+  Each format is verified against a sample file in tests. Vector-DB
+  binary formats, encrypted stores, and remote memory APIs are
+  explicitly not supported. Corrupt input yields errors, not crashes
+  and not silent passes.
+- Library exports: `createGuard`, `checkWrite`, `extractRecords`,
+  `scanStore`, `scanStorePath`. Still zero dependencies.
+- 59 tests (15 new). Benchmarks unchanged.
 
 ## 0.4.0 — 2026-12-27
 

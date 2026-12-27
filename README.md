@@ -68,6 +68,53 @@ Plus, beyond single lines:
   npx is-this-agent-memory-safe watch .
   ```
 
+- **Write guard with quarantine** — intercept memory writes instead of
+  only auditing after the fact:
+
+  ```bash
+  npx is-this-agent-memory-safe guard .            # watch + quarantine
+  npx is-this-agent-memory-safe guard MEMORY.md --fail-on review
+  ```
+
+  The guard baselines the watched files; a write that introduces *new*
+  critical/high findings (medium too with `--fail-on review`) is
+  quarantined: the blocked content is copied verbatim to
+  `.memory-quarantine/` with a JSON findings sidecar, and the file is
+  restored to its baseline — for append-only writes only the appended
+  chunk is removed, a brand-new blocked file is preserved in quarantine
+  and removed from place. Benign writes are accepted and become the new
+  baseline; content already present at startup is reported, not
+  quarantined (run `scan` for that); deletions are reported, not
+  prevented. Honest limit: this is filesystem interception within the
+  poll interval (default 1s, plus `fs.watch`), not a kernel/MCP write
+  gate — a racing reader could briefly see the new content.
+- **Pre-write gate for hooks** — where a hook can approve a write before
+  it lands, `check-write` compares the proposed content (stdin or
+  `--input`) against the file's current content and exits 1 when the
+  write would be quarantined, optionally saving the proposal to a
+  quarantine directory. The target file is never modified:
+
+  ```bash
+  npx is-this-agent-memory-safe check-write MEMORY.md --input proposed.md --quarantine-dir .memory-quarantine
+  ```
+- **Memory-store reading** — scan the stores agents actually keep, not
+  only Markdown files:
+
+  ```bash
+  npx is-this-agent-memory-safe store ./memory.db
+  npx is-this-agent-memory-safe store ./agent-memory/ --json
+  ```
+
+  Supported and sample-tested: Markdown/text, JSON (memory objects,
+  `{ memories: [...] }`, chat arrays — records identified by JSON path),
+  JSONL/NDJSON (per line; corrupt lines reported and skipped), and
+  SQLite read-only (text columns of user tables, findings identified by
+  `table:row:column`; uses `node:sqlite` on Node >= 22.5, else the
+  `sqlite3` CLI in read-only mode, and says so explicitly when neither
+  is available instead of passing silently). Not supported: vector-DB
+  binary formats (FAISS/Chroma/LanceDB), encrypted stores, remote memory
+  APIs — export those to JSON/JSONL first. Corrupt stores produce
+  explicit errors, never a crash and never a silent PASS.
 - **Claude Code SessionStart hook** — scan memory at session start;
   see [`examples/claude-code.md`](examples/claude-code.md).
 - **One-line setup** — generate a ready config for your stack:
@@ -142,7 +189,10 @@ executes anything in the content it scans.
 ## Evidence
 
 - 70 rules, each with severity, rationale, fix, and capability tags.
-- 44 automated tests covering benign memory, safety-guidance false-positive
+- 59 automated tests covering benign memory, write-guard quarantine
+  (benign accepted, dangerous append/rewrite/new-file quarantined,
+  baseline findings not re-quarantined), memory-store reading
+  (Markdown, JSON, JSONL, SQLite sample files, corrupt-input handling), safety-guidance false-positive
   guards (negation, prohibition lists, scoped exceptions, ordinary
   build/test commands), Arabic and BiDi detection, reviewed ignores,
   chains, diff, staleness, cross-file chains, `@path` import resolution,
@@ -199,12 +249,13 @@ most transparent *audit* tool for the question in its name:
 | Cross-file chains | Coalition chains across memory files | Usually per-file or per-write |
 | Repair guidance | Minimal ordered repair plan | Usually findings only |
 | Transparency | Public benchmark, break-it process, instant local playground, SARIF | Varies |
-| Runtime enforcement | **No** — static audit only, by design | Often yes — use both |
+| Runtime enforcement | Filesystem write guard + quarantine and a pre-write hook gate; no in-process/MCP gate | Often yes — use both |
 
-If you need runtime enforcement, a guardrail that intercepts writes is the
-right layer. If you need to know whether the memory you already have —
-yours, a teammate's, a downloaded agent pack's — is safe to trust, that is
-the question this tool answers.
+If you need in-process enforcement inside a memory service, a guardrail
+that intercepts writes at that layer is still the right tool. This one
+covers the file-based layer end to end: audit what you already have,
+guard the files against new poisoned writes, and read the common store
+formats those memories live in.
 
 ## FAQ
 
@@ -240,24 +291,13 @@ composite GitHub Action (`action.yml`), a pre-commit hook
 ## Library use
 
 ```js
-const { scanPath, scanTextReport, diffReports } = require('is-this-agent-memory-safe');
+const { scanPath, scanTextReport, diffReports, createGuard, checkWrite, scanStore } =
+  require('is-this-agent-memory-safe');
 const report = scanPath('./agent-memory');
 console.log(report.verdict, report.score, report.repairPlan);
+const store = scanStore('./memory.db'); // Markdown / JSON / JSONL / SQLite
+const decision = checkWrite({ file: 'MEMORY.md', baselineText, proposedText });
 ```
-
-## Docker and distribution
-
-```bash
-docker build -t is-this-agent-memory-safe .
-docker run --rm -v "$PWD:/scan:ro" is-this-agent-memory-safe scan /scan
-```
-
-The image (`node:22-alpine`, unprivileged `node` user, CLI entrypoint) is
-built from source and not published to a registry yet. This repository
-also ships a root `SKILL.md` for agent-skill directories. Packaging and
-marketplace status, including why there is deliberately no MCP Registry
-listing for this scanner, are documented in
-[docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ## License
 

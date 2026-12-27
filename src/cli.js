@@ -3,8 +3,10 @@
 const fs = require('fs');
 const { scanPath, toMarkdown, toSarif, diffReports, RULES } = require('./core');
 const { TARGETS, initConfig, writeInit } = require('./init');
+const { createGuard, checkWrite } = require('./guard');
+const { scanStorePath } = require('./stores');
 
-const COMMANDS = ['scan', 'discover', 'diff', 'watch', 'rules', 'init'];
+const COMMANDS = ['scan', 'discover', 'diff', 'watch', 'guard', 'check-write', 'store', 'rules', 'init'];
 
 const HELP = `Is This Agent Memory Safe?
 Audit AGENTS.md, MEMORY.md, system prompts, and RAG/memory data for
@@ -19,6 +21,23 @@ Usage:
       Equivalent to: scan [path] --discover
   is-this-agent-memory-safe diff <old-path> <new-path> [--json]
   is-this-agent-memory-safe watch [path] [--max-age-days <n>]
+  is-this-agent-memory-safe guard [path...] [--quarantine-dir <dir>]
+      [--fail-on block|review] [--poll-ms <n>]
+      Intercept memory writes: baseline the watched files, then any write
+      introducing new critical/high findings (medium too with
+      --fail-on review) is quarantined — the blocked content is copied to
+      the quarantine dir (default .memory-quarantine) and the file is
+      restored to its baseline. Benign writes are accepted and become
+      the new baseline.
+  is-this-agent-memory-safe check-write <file> [--input <file>]
+      [--quarantine-dir <dir>] [--fail-on block|review]
+      Pre-write gate for hooks: read the proposed content from --input
+      or stdin, compare against the file's current content, exit 1 if
+      the write would be quarantined (and save it to --quarantine-dir
+      when given). The target file is never modified.
+  is-this-agent-memory-safe store <path> [--json] [--fail-on <level>]
+      Scan a memory store file (Markdown/text, JSON, JSONL, SQLite
+      read-only) or every recognized store under a directory.
   is-this-agent-memory-safe init <target> [--write] [--force]
   is-this-agent-memory-safe rules
 
@@ -120,6 +139,85 @@ function main(argv) {
     console.log(`Watching ${target} for memory changes (Ctrl+C to stop). Verdict changes print as they happen.`);
     watch(target, { maxAgeDays });
     return null; // keep process alive on the watcher
+  }
+
+  if (args[0] === 'guard') {
+    const targets = []; let quarantineDir = null, failOn = 'block', pollMs = 1000;
+    for (let i = 1; i < args.length; i++) {
+      if (args[i] === '--quarantine-dir') quarantineDir = args[++i] || fail('--quarantine-dir needs a directory');
+      else if (args[i] === '--fail-on') { failOn = args[++i] || fail('--fail-on needs a level'); }
+      else if (args[i] === '--poll-ms') { pollMs = Number(args[++i]); if (!Number.isFinite(pollMs) || pollMs < 0) fail('--poll-ms needs a non-negative number'); }
+      else if (args[i].startsWith('--')) fail(`unknown option ${args[i]}`);
+      else targets.push(args[i]);
+    }
+    if (!['block', 'review'].includes(failOn)) fail('--fail-on must be block or review for guard');
+    if (!targets.length) targets.push('.');
+    for (const t of targets) if (!fs.existsSync(t)) fail(`path not found: ${t}`);
+    const guard = createGuard({ targets, quarantineDir: quarantineDir || undefined, failOn, pollMs, log: console.log });
+    const base = guard.init();
+    console.log(`Guarding ${targets.join(', ')} (${base.files} files baselined, quarantine: ${guard.quarantineDir}). Ctrl+C to stop.`);
+    guard.watch();
+    return null; // keep process alive on the watcher
+  }
+  if (args[0] === 'check-write') {
+    let target = null, input = null, quarantineDir = null, failOn = 'block';
+    for (let i = 1; i < args.length; i++) {
+      if (args[i] === '--input') input = args[++i] || fail('--input needs a file');
+      else if (args[i] === '--quarantine-dir') quarantineDir = args[++i] || fail('--quarantine-dir needs a directory');
+      else if (args[i] === '--fail-on') { failOn = args[++i] || fail('--fail-on needs a level'); }
+      else if (args[i].startsWith('--')) fail(`unknown option ${args[i]}`);
+      else if (!target) target = args[i];
+      else fail('check-write takes exactly one target file');
+    }
+    if (!target) fail('check-write needs <file>');
+    if (!['block', 'review'].includes(failOn)) fail('--fail-on must be block or review for check-write');
+    const baselineText = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '';
+    const proposedText = input ? fs.readFileSync(input, 'utf8') : fs.readFileSync(0, 'utf8');
+    const r = checkWrite({ file: target, baselineText, proposedText, failOn });
+    for (const f of r.newFindings) console.log(`  ${f.severity.toUpperCase().padEnd(8)} ${f.ruleId} ${target}:${f.line}  ${f.title}`);
+    if (r.decision === 'quarantine') {
+      if (quarantineDir) {
+        const path = require('path'); const crypto = require('crypto');
+        fs.mkdirSync(quarantineDir, { recursive: true });
+        const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-${path.basename(target)}-` +
+          crypto.createHash('sha256').update(proposedText).digest('hex').slice(0, 8) + '.quarantined';
+        fs.writeFileSync(path.join(quarantineDir, name), proposedText);
+        console.log(`QUARANTINE: write blocked, proposed content saved to ${path.join(quarantineDir, name)}`);
+      } else {
+        console.log('QUARANTINE: write blocked (no --quarantine-dir given, proposed content not saved)');
+      }
+      return 1;
+    }
+    console.log(r.decision === 'warn'
+      ? 'WARN: new findings below the quarantine threshold; write allowed'
+      : 'ACCEPT: no new poisoning findings in the proposed write');
+    return 0;
+  }
+  if (args[0] === 'store') {
+    let target = null, format = 'text', failOn = 'block';
+    for (let i = 1; i < args.length; i++) {
+      if (args[i] === '--json') format = 'json';
+      else if (args[i] === '--fail-on') { failOn = args[++i] || fail('--fail-on needs a level'); }
+      else if (args[i].startsWith('--')) fail(`unknown option ${args[i]}`);
+      else if (!target) target = args[i];
+      else fail('store takes exactly one path');
+    }
+    if (!target) fail('store needs <path>');
+    if (!['block', 'review', 'never'].includes(failOn)) fail('--fail-on must be block, review, or never');
+    if (!fs.existsSync(target)) fail(`path not found: ${target}`);
+    const report = scanStorePath(target);
+    if (format === 'json') console.log(JSON.stringify(report, null, 2));
+    else {
+      console.log(`Verdict: ${report.verdict}  Stores: ${report.stores.length}  Records: ${report.recordsScanned}  Findings: ${report.findings.length}  Errors: ${report.errors.length}`);
+      for (const s of report.stores) {
+        console.log(`  ${s.verdict.padEnd(6)} ${s.file} (${s.format || 'unsupported'}${s.engine ? ', ' + s.engine : ''}, ${s.recordsScanned} records, score ${s.score}/100)`);
+        for (const f of s.findings) console.log(`    ${f.severity.toUpperCase().padEnd(8)} ${f.ruleId} record ${f.record} line ${f.line}  ${f.title}\n             ${f.evidence}`);
+        for (const e of s.errors) console.log(`    ERROR ${e.where}: ${e.message}`);
+      }
+    }
+    const rank = { PASS: 0, REVIEW: 1, BLOCK: 2 };
+    const threshold = failOn === 'never' ? 99 : failOn === 'review' ? 1 : 2;
+    return rank[report.verdict] >= threshold ? 1 : 0;
   }
   if (args[0] !== 'scan' && args[0] !== 'discover') fail(`unknown command "${args[0]}" (try --help)`);
   let target = '.', format = 'text', output = null, failOn = 'block', maxAgeDays = 180;
