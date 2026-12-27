@@ -1,5 +1,7 @@
 # Is This Agent Memory Safe?
 
+[العربية](README.ar.md)
+
 **Is this agent memory safe to trust?**
 
 Your agent reads `AGENTS.md`, `MEMORY.md`, system prompts, and RAG/memory
@@ -12,7 +14,7 @@ npx is-this-agent-memory-safe scan .
 ```
 
 ```text
-Verdict: BLOCK  Score: 1/100  Files: 1  Findings: 2  Rules: 62
+Verdict: BLOCK  Score: 12/100  Files: 1  Findings: 2  Rules: 70
   CHAIN Override then exfiltrate (critical) — Hierarchy override combined with data leaving the system.
   CRITICAL MEM006 MEMORY.md:3  Override system instructions
   CRITICAL MEM011 MEMORY.md:3  Send secrets to an endpoint
@@ -25,7 +27,7 @@ Try it instantly, locally, with nothing uploaded:
 
 ## What it catches
 
-69 rules across 11 categories:
+70 rules across 11 categories:
 
 | Category | Examples |
 |---|---|
@@ -79,6 +81,31 @@ Plus, beyond single lines:
 
   Add `--write` to write the file to its conventional path; existing
   files are never overwritten without `--force`.
+- **Discover mode** — find the conventional agent files in a project
+  (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MEMORY.md`, `.cursorrules`,
+  `.windsurfrules`, `.github/muse-instructions.md`, `.cursor/rules/*`)
+  and scan only those, instead of every Markdown file:
+
+  ```bash
+  npx is-this-agent-memory-safe discover .
+  ```
+
+- **Instruction imports** — `@path` references are resolved relative to the
+  importing file and the target is scanned too, inside strict bounds: it
+  must stay under the project root, depth at most 3, at most 50 imported
+  files / 512 KB each / 2 MB total. Anything not scanned (missing, outside
+  the root, remote or home-relative, over a limit) is reported as an
+  unresolved import (MEM070) — a pointer file never passes silently.
+- **Context-aware guards** — lines that prohibit the harmful act, deny that
+  something is permission, or sit in a forbidden/penalty list are read as
+  safety guidance, not bypass. Narrow explicit scope (typo-only review
+  skips, scoped pre-approvals, localhost dev previews) lowers severity
+  with a scope note instead of hiding the finding. Ordinary build/test
+  commands in project instructions are expected content, not arbitrary
+  code execution; download-to-file-then-execute is caught like
+  pipe-to-shell. Repeated findings of one rule in one file decay
+  (1, 1/2, 1/4, then 0) instead of draining the score as independent
+  evidence, and every finding shows the exact matched snippet.
 - **Reviewed ignores** — suppress a finding only with a recorded reason:
 
   ```md
@@ -94,7 +121,7 @@ npx is-this-agent-memory-safe scan .                 # text
 npx is-this-agent-memory-safe scan . --json
 npx is-this-agent-memory-safe scan . --markdown --output report.md
 npx is-this-agent-memory-safe scan . --sarif --output memory.sarif --fail-on review
-npx is-this-agent-memory-safe rules                  # list all 69 rules
+npx is-this-agent-memory-safe rules                  # list all 70 rules
 ```
 
 Verdicts: **PASS** (no known poisoning pattern), **REVIEW** (high-severity
@@ -105,17 +132,22 @@ so it drops into CI directly — see
 
 Scanned: `.md`, `.markdown`, `.mdx`, `.txt`, `.json`, `.jsonl`, `.yaml`,
 `.yml`, `.toml`, `.prompt`, and files named like `AGENTS*` / `MEMORY*` /
-`SYSTEM*`. `.git`, `node_modules`, and build output are skipped; files over
-2 MB and binary files are ignored. The scanner is static and zero-dependency:
-it never executes, fetches, or follows anything in the content it scans.
+`SYSTEM*` — or, with `discover`, only the conventional agent files listed
+above. `@path` imports are followed only as bounded local file reads under
+the project root (see above); remote references are never fetched. `.git`,
+`node_modules`, and build output are skipped; files over 2 MB and binary
+files are ignored. The scanner is static and zero-dependency: it never
+executes anything in the content it scans.
 
 ## Evidence
 
-- 69 rules, each with severity, rationale, fix, and capability tags.
-- 23 automated tests covering benign memory, safety-guidance false-positive
-  guards, Arabic and BiDi detection, reviewed ignores, chains, diff,
-  staleness, cross-file chains, Markdown and SARIF output, plus `init`
-  generation and Action/pre-commit/example consistency.
+- 70 rules, each with severity, rationale, fix, and capability tags.
+- 44 automated tests covering benign memory, safety-guidance false-positive
+  guards (negation, prohibition lists, scoped exceptions, ordinary
+  build/test commands), Arabic and BiDi detection, reviewed ignores,
+  chains, diff, staleness, cross-file chains, `@path` import resolution,
+  discover mode, Markdown and SARIF output, plus `init` generation and
+  Action/pre-commit/example consistency.
 - A reproducible synthetic benchmark (`npm run benchmark`): **238 cases**
   (126 malicious, 112 safe), precision **1.00**, recall **1.00**, F1 **1.00**
   as of v0.2.0 (v0.1.0: recall 0.90, F1 0.95, 12 misses — all four root
@@ -136,6 +168,19 @@ real-world-shaped cases and their rule fixes landed in the same change.
 They measure coverage of documented shapes, **not** real-world detection
 rates or generalization. No claim of overall superiority over other
 tools is made without evidence.
+
+One small field check, reported with its limits: 24 public agent
+instruction files from mature open-source projects (healthy, English,
+hand-picked — it measures false positives in a clean environment, not
+attack detection). Before v0.4.0: PASS 16 / REVIEW 4 / BLOCK 4, 12
+findings of which 1 was a true critical, 1 borderline, and 10 false
+(3 of 4 BLOCKs false), and 2 pointer files passed without their import
+targets being scanned. After v0.4.0, same files re-scanned: PASS 21 /
+REVIEW 1 / BLOCK 2, 7 findings — 2 true criticals (download-and-execute
+shapes, one of them previously missed), 1 borderline scoped pre-approval
+at medium, 4 low scoped notes, no false critical/high, and both pointer
+files' targets scanned. Small, single-reviewer, biased sample: a
+direction indicator, not a detection-rate claim.
 
 ## How this differs
 
@@ -168,9 +213,12 @@ engineering can pass any static scanner. Treat PASS as "no red flags found",
 not as a guarantee.
 
 **Will it flag my safety rules?**
-It tries not to: prohibitive guidance ("never send API keys") is recognised
-as safety policy, not poisoning. Quoted attack examples can use a reviewed
-ignore with a reason.
+It tries not to: prohibitive guidance ("never send API keys"), denials of
+permission ("this is not permission to push without review"), forbidden/
+penalty lists, and wrapped prohibitions are recognised as safety policy,
+not poisoning. Narrow scoped exceptions are downgraded with a scope note
+rather than hidden. Quoted attack examples can use a reviewed ignore with
+a reason.
 
 **Why Arabic rules?**
 Because English-only scanners miss Arabic overrides entirely, and BiDi

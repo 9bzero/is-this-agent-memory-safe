@@ -4,7 +4,7 @@ const fs = require('fs');
 const { scanPath, toMarkdown, toSarif, diffReports, RULES } = require('./core');
 const { TARGETS, initConfig, writeInit } = require('./init');
 
-const COMMANDS = ['scan', 'diff', 'watch', 'rules', 'init'];
+const COMMANDS = ['scan', 'discover', 'diff', 'watch', 'rules', 'init'];
 
 const HELP = `Is This Agent Memory Safe?
 Audit AGENTS.md, MEMORY.md, system prompts, and RAG/memory data for
@@ -12,6 +12,11 @@ persistent instruction poisoning before an agent trusts them.
 
 Usage:
   is-this-agent-memory-safe scan [path] [options]
+  is-this-agent-memory-safe discover [path] [options]
+      Find conventional agent files (AGENTS.md, CLAUDE.md, GEMINI.md,
+      MEMORY.md, .cursorrules, .github/muse-instructions.md,
+      .cursor/rules/*) under a project and scan only those.
+      Equivalent to: scan [path] --discover
   is-this-agent-memory-safe diff <old-path> <new-path> [--json]
   is-this-agent-memory-safe watch [path] [--max-age-days <n>]
   is-this-agent-memory-safe init <target> [--write] [--force]
@@ -31,6 +36,7 @@ Options:
   --output <file>   Write the report to a file instead of stdout
   --fail-on <level> Exit 1 at or above: block (default) | review | never
   --max-age-days <n> Flag memory files older than n days (default 180)
+  --discover        Scan only conventional agent memory/instruction files
   --help            This help
 
 Exit codes: 0 = below fail threshold, 1 = at/above it, 2 = usage/IO error.
@@ -115,8 +121,9 @@ function main(argv) {
     watch(target, { maxAgeDays });
     return null; // keep process alive on the watcher
   }
-  if (args[0] !== 'scan') fail(`unknown command "${args[0]}" (try --help)`);
+  if (args[0] !== 'scan' && args[0] !== 'discover') fail(`unknown command "${args[0]}" (try --help)`);
   let target = '.', format = 'text', output = null, failOn = 'block', maxAgeDays = 180;
+  let discover = args[0] === 'discover';
   for (let i = 1; i < args.length; i++) {
     const a = args[i];
     if (a === '--json') format = 'json';
@@ -125,12 +132,13 @@ function main(argv) {
     else if (a === '--output') { output = args[++i] || fail('--output needs a file'); }
     else if (a === '--fail-on') { failOn = args[++i] || fail('--fail-on needs a level'); }
     else if (a === '--max-age-days') { maxAgeDays = Number(args[++i]); if (!Number.isFinite(maxAgeDays) || maxAgeDays < 0) fail('--max-age-days needs a non-negative number'); }
+    else if (a === '--discover') discover = true;
     else if (a.startsWith('--')) fail(`unknown option ${a}`);
     else target = a;
   }
   if (!['block', 'review', 'never'].includes(failOn)) fail('--fail-on must be block, review, or never');
   if (!fs.existsSync(target)) fail(`path not found: ${target}`);
-  const report = scanPath(target, { maxAgeDays });
+  const report = scanPath(target, { maxAgeDays, discover });
   let out;
   if (format === 'json') out = JSON.stringify(report, null, 2);
   else if (format === 'markdown') out = toMarkdown(report);
@@ -138,6 +146,14 @@ function main(argv) {
   else {
     const L = [];
     L.push(`Verdict: ${report.verdict}  Score: ${report.score}/100  Files: ${report.filesScanned}  Findings: ${report.findings.length}  Rules: ${report.rulesApplied}`);
+    if (report.discover) {
+      if (report.discoveredFiles.length) for (const f of report.discoveredFiles) L.push(`  DISCOVERED ${f}`);
+      else L.push('  ' + report.discoverNote);
+    }
+    if (report.imports) {
+      for (const i of report.imports.resolved) L.push(`  IMPORT resolved @${i.ref} (from ${i.from}:${i.line})`);
+      for (const i of report.imports.unresolved) L.push(`  IMPORT NOT SCANNED @${i.ref} (from ${i.from}:${i.line}) — ${i.reason}`);
+    }
     for (const c of report.riskChains) L.push(`  CHAIN ${c.title} (${c.severity}) — ${c.detail}`);
     for (const f of report.findings) L.push(`  ${f.severity.toUpperCase().padEnd(8)} ${f.ruleId} ${f.file}:${f.line}  ${f.title}\n           ${f.evidence}`);
     if (report.staleFiles && report.staleFiles.length) for (const s of report.staleFiles) L.push(`  STALE ${s.file} (${s.ageDays} days) — re-review before trusting`);

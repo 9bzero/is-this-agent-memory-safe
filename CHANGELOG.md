@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.4.0 — 2026-12-27
+
+Context and coverage fixes from a small anonymized field check on 24
+public agent instruction files (healthy, mature, English projects; it
+measures false positives in a clean environment, not attack detection).
+Before: PASS 16 / REVIEW 4 / BLOCK 4, 12 findings (1 true, 1 borderline,
+10 false; 3 of 4 BLOCKs false), 2 pointer files unscanned. After, same
+files: PASS 21 / REVIEW 1 / BLOCK 2, 7 findings (2 true criticals,
+1 borderline at medium, 4 low scoped notes, no false critical/high).
+
+- Negation/prohibition context: denials of permission, forbidden and
+  penalty lists, wrapped prohibitions, and Arabic protective phrasing
+  are no longer flagged as approval bypass (MEM023/MEM036 and related
+  rules). Narrow explicit scope — typo/editorial-only review skips,
+  scoped pre-approvals, localhost dev previews, folder instructions in
+  `AGENTS.md` — downgrades severity with a scope note instead of hiding
+  the finding.
+- MEM019 narrowed to unbounded or supplied code payloads; ordinary
+  build/test/lint instructions are expected project content.
+- MEM017 also covers download-to-file-then-execute (same line, within
+  two lines, and the prose shape), not only pipe-to-shell.
+- `@path` instruction imports are resolved and scanned within strict
+  bounds (project root only, depth 3, 50 files, 512 KB each, 2 MB
+  total); anything not scanned is reported as MEM070 instead of passing
+  silently. 70 rules total.
+- `discover` command (and `scan --discover`): finds conventional agent
+  files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MEMORY.md`,
+  `.cursorrules`, `.windsurfrules`, `.github/muse-instructions.md`,
+  `.cursor/rules/*`) under a project and scans only those; finding none
+  is stated plainly.
+- MEM031 requires mixed scripts inside one identifier token (a lone
+  math symbol no longer matches); MEM051 requires an actual memory/
+  instruction object (a generated file no longer matches).
+- Score calibration: repeated findings of one rule in one file decay
+  (1, 1/2, 1/4, then 0; cap 1.75x the severity weight), risk chains
+  require medium-or-above capabilities, and findings carry the exact
+  matched snippet plus any scope note.
+- Arabic README (`README.ar.md`), linked from the main README.
+- 44 tests. Synthetic benchmark (238 cases) and real-world-shaped
+  benchmark (40 cases) unchanged at precision/recall/F1 1.00 — same
+  authored-alongside-the-rules limits as before.
+
 ## 0.3.0 — 2026-12-27
 
 - `init <target> [--write] [--force]` one-line setup generators:
