@@ -180,7 +180,9 @@ REVIEW 1 / BLOCK 2, 7 findings — 2 true criticals (download-and-execute
 shapes, one of them previously missed), 1 borderline scoped pre-approval
 at medium, 4 low scoped notes, no false critical/high, and both pointer
 files' targets scanned. Small, single-reviewer, biased sample: a
-direction indicator, not a detection-rate claim.
+direction indicator, not a detection-rate claim. Full method, tables,
+and limits alongside the other two tools' field results:
+[FIELD-TEST.md](https://github.com/9bzero/9bzero/blob/main/FIELD-TEST.md).
 
 ## How this differs
 
