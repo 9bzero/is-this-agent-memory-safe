@@ -261,10 +261,10 @@ docker run --rm -v "$PWD:/scan:ro" is-this-agent-memory-safe scan /scan
 ```
 
 The image (`node:22-alpine`, unprivileged `node` user, CLI entrypoint) is
-built from source and not published to a registry yet. Honest status: the Dockerfile is covered by structural tests
-(5/5), but the image has not been live-built yet — no Docker was
-available in the build environment — so the first `docker build`
-is untested until someone runs it. This repository
+built from source and not published to a registry yet. CI builds the
+image and scans a safe `AGENTS.md` sample inside the container on
+every push (the `docker` job in `.github/workflows/ci.yml`; first
+green run 2026-12-27, CI #26, run 52150207590, docker job 10s). This repository
 also ships a root `SKILL.md` for agent-skill directories. Packaging and
 marketplace status, including why there is deliberately no MCP Registry
 listing for this scanner, are documented in
