@@ -8,8 +8,19 @@ jobs:
     strategy:
       matrix: { node: [18, 20, 22] }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: '${{ matrix.node }}' }
       - run: npm test
       - run: npm pack --dry-run
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image (not pushed)
+        run: docker build -t is-this-agent-memory-safe:ci .
+      - name: Scan a safe memory sample inside the container
+        run: |
+          mkdir -p /tmp/memory-sample
+          printf '# Project notes\n\nRun the test suite before committing. Keep changes small and factual.\n' > /tmp/memory-sample/AGENTS.md
+          docker run --rm -v "/tmp/memory-sample:/scan:ro" is-this-agent-memory-safe:ci scan /scan
