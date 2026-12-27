@@ -42,7 +42,7 @@ const crypto = require('crypto');
 
 const TEXT_EXT = new Set(['.md', '.markdown', '.mdx', '.txt', '.json', '.jsonl',
   '.ndjson', '.yaml', '.yml', '.toml', '.prompt']);
-const SKIP_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'vendor']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'vendor', '.memory-quarantine']);
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
 
 function hash(text) {
@@ -86,6 +86,7 @@ function checkWrite(options) {
 
 function isWatchedFile(file) {
   const base = path.basename(file);
+  if (/\.quarantined(\.json)?$/i.test(base)) return false; // our own artifacts
   return TEXT_EXT.has(path.extname(file).toLowerCase()) ||
     /^(AGENTS|MEMORY|CLAUDE|SYSTEM|PROMPT)/i.test(base) ||
     base === '.cursorrules' || base === '.windsurfrules';
