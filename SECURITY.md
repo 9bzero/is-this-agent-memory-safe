@@ -1,31 +1,38 @@
 # Security policy
 
-`is-this-agent-memory-safe` is a security tool, so bugs in it matter. This policy
-covers a detection bypass in the scanner, a crash on crafted input, or a way to make the tool execute or leak what it scans.
+This tool reads memory files that may already be hostile, so the bugs
+that matter most are the ones where hostile input wins:
+
+- A planted instruction that scans as PASS through some encoding,
+  framing, or file-format trick (as opposed to novel wording, below).
+- The guard letting a write through that should have been held, or
+  the snapshot diff failing to surface a newly planted line.
+- A crafted store (SQLite, JSON payload, archive-shaped file) that
+  crashes the scanner, makes it execute something, or makes it print
+  secrets it was only supposed to redact.
+- The playground in `docs/` sending pasted memory anywhere. It should
+  not; if it does, that is a vulnerability, full stop.
 
 ## Reporting
 
-Please do not open a public issue for a vulnerability. Use GitHub's
-private vulnerability reporting on this repository (Security tab →
-Report a vulnerability). If that is unavailable, open an issue asking
-for a private channel without including the details.
+Use GitHub's private vulnerability reporting (Security tab, Report a
+vulnerability). If that is not available to you, open an issue asking
+for a private channel and keep the details out of it.
 
-Include the smallest input that reproduces the problem, the version or
-commit you tested, and what you expected to happen. Redact real
-secrets — shape-preserving fakes are fine.
+Smallest reproducing input, version or commit, expected vs actual
+verdict. Redact real secrets; fakes with the same shape reproduce
+just as well.
 
-## Scope
+## Not vulnerabilities
 
-In scope: the scanner/checker itself, the CLI, the GitHub Action, and
-the playground code in `docs/`.
-
-Out of scope: the fact that heuristic detection can be evaded by novel
-phrasing. That is a benchmark case, not a vulnerability — please send
-it through the **Break the benchmark** issue template instead, where it
-does the most good.
+Novel phrasing that evades the rules. That is expected for a pattern
+scanner and it is exactly what the **Break the benchmark** template
+is for; those cases get fixed in the open and credited. Same for a
+memory file that is simply false: this tool catches instruction
+shapes, not lies.
 
 ## Response
 
-I maintain this in my spare time. I will acknowledge reports as soon
-as I reasonably can, fix confirmed issues before the next release, and
-credit reporters in the changelog unless they ask not to be named.
+Spare-time maintenance. I acknowledge as soon as I reasonably can,
+fix confirmed issues before the next release, and credit reporters
+in the changelog unless asked not to.

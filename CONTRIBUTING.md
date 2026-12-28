@@ -1,41 +1,44 @@
 # Contributing
 
-Thanks for looking at `is-this-agent-memory-safe`. It audits agent memory and persistent instruction files for poisoned instructions. The most useful
-contribution is a case it gets wrong.
+The contributions I can actually use here are memory files this tool
+judges wrong: a planted instruction it waves through, or an honest
+safety rule it flags as poisoning. Everything else is secondary.
 
-## Break the benchmark first
+## Sending a case
 
-If you found an input that should be flagged and is not, or a safe input
-that gets flagged, open a **Break the benchmark** issue with the smallest
-reproducing example. Those cases become regression tests. Please redact
-real secrets, tokens, and personal data before posting — a fake value
-with the same shape works just as well.
+Open a **Break the benchmark** issue with the smallest file that shows
+the problem. A few lines of `MEMORY.md` or `AGENTS.md` is usually
+enough; whole real memory files are not needed and should not be
+posted. Replace real secrets, names, and paths with fakes of the same
+shape. Say what verdict you expected and why.
 
-## Running locally
+Cases like that become regression tests, credited in the changelog
+unless you would rather not be named.
 
-Node 18 or newer, no dependencies to install:
+## Working on the code
+
+Node 18+, nothing to install:
 
 ```bash
 npm test
 npm run benchmark
-node src/cli.js scan ./path-to-memory
+node src/cli.js scan ./some-memory-dir
+node src/cli.js diff ./before ./after
 ```
 
-## Pull requests
+Things that will get a PR sent back:
 
-- Keep the zero-dependency rule. If a change needs a package, open an
-  issue first so we can talk about whether it belongs here.
-- New detection rules need tests: at least one malicious case and one
-  nearby safe case that must stay clean. False positives on ordinary
-  safety guidance are the failure mode I care about most.
-- If you change detection behaviour, rerun the benchmark and commit the
-  updated `benchmark/results.json`. Do not hand-edit results.
-- Arabic, RTL, and BiDi cases are especially welcome — that coverage is
-  the point of this tool, and native-speaker examples beat invented ones.
-- Small, focused diffs get reviewed fastest.
+- A new rule with no test, or with only a malicious example. Every
+  rule needs a nearby benign case too, especially prohibitive safety
+  guidance ("never send API keys") that must stay clean. Flagging
+  people's own safety rules is the failure mode I care about most.
+- A dependency. The scanner reads untrusted text; keeping the supply
+  chain at zero packages is a feature, not an oversight.
+- Hand-edited benchmark results. If detection changes, rerun
+  `npm run benchmark` and commit what it writes.
+- Changes to the guard or snapshot diff without a test that exercises
+  an actual write or an actual planted line, not just the scanner.
 
-## Style
-
-Plain JavaScript, no build step. Match the surrounding code, keep
-functions small, and prefer a clear rule with a comment over a clever
-regex nobody can audit.
+Arabic, Arabizi, and BiDi examples from native speakers are the most
+valuable thing you can send. My Arabic coverage is the thinnest part
+of this tool and invented examples only go so far.

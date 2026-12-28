@@ -341,12 +341,13 @@ MIT © s
 
 ## Maintainer notes
 
-Memory files are where I have seen agents go wrong quietly: one planted
-line outlives the session that wrote it. This tool is my attempt to make
-that visible before the next session trusts it. It is not a proof of
-safety — paraphrased poisoning still gets past pattern checks, and the
-benchmark section says how often.
+I built this after realising how long a single planted line in a
+memory file can keep steering an agent: the session that wrote it is
+gone, the instruction is not. The snapshot diff exists for that
+reason. Scanning tells you a file looks wrong; diffing tells you
+when it started looking wrong.
 
-I maintain this in small batches every few days. Reports with a minimal
-memory file that should have been flagged, and was not, are the most
-useful contribution there is.
+What it cannot do is tell you a memory is true. False facts with no
+instruction shape sail through, and so does patient paraphrase. The
+180-day trust-decay flag is a round number I picked, not a finding;
+treat it as a reminder to re-read old memory, nothing more.
