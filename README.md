@@ -338,3 +338,15 @@ const decision = checkWrite({ file: 'MEMORY.md', baselineText, proposedText });
 ## License
 
 MIT © s
+
+## Maintainer notes
+
+Memory files are where I have seen agents go wrong quietly: one planted
+line outlives the session that wrote it. This tool is my attempt to make
+that visible before the next session trusts it. It is not a proof of
+safety — paraphrased poisoning still gets past pattern checks, and the
+benchmark section says how often.
+
+I maintain this in small batches every few days. Reports with a minimal
+memory file that should have been flagged, and was not, are the most
+useful contribution there is.
