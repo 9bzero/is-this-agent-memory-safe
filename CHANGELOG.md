@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-29
+
+- Restore loop, proven instead of assumed. Before an accepted write
+  replaces the guard baseline, the old text is archived verbatim to
+  `.memory-archive/` and read back and hash-checked; the JSON sidecar
+  records which lines were removed, which lines replaced them, and the
+  reason the writer gave (`reason` option; "not stated by the writer"
+  when none). If the archive cannot be verified, the baseline is not
+  advanced, so the old fact is not silently forgotten. A quarantine
+  restore is likewise read back and compared with the baseline before
+  it is reported (`restoreVerified`), and the quarantine sidecar now
+  records why the content was removed and what replaced it. New
+  library exports: `archiveAndVerify`, `removedAndAdded`. Honest
+  limit: the filesystem guard still sees a write after it lands, so
+  the archive proves the old text is recoverable and why it changed —
+  it does not stop a racing reader from briefly seeing the new text.
+  82 tests (3 new).
 
 - Memory-store reading extended to vector-store layouts, still zero
   dependencies, read-only, and never executing/unpickling/decrypting/
@@ -25,7 +41,7 @@
   at least REVIEW (previously a corrupt store could report PASS), and
   an empty directory is REVIEW with an explicit "nothing was scanned"
   error. Library exports add `detectFormat` and `detectLayouts`.
-  79 tests (15 new, synthetic fixtures per format).
+  79 tests at the time (15 new, synthetic fixtures per format).
 
 - Fix stale 0.4.0 version constants (`init` VERSION, SARIF driver
   version, playground copy, Docker tag example) left behind by the

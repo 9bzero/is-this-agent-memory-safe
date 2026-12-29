@@ -85,7 +85,13 @@ Plus, beyond single lines:
   and removed from place. Benign writes are accepted and become the new
   baseline; content already present at startup is reported, not
   quarantined (run `scan` for that); deletions are reported, not
-  prevented. Honest limit: this is filesystem interception within the
+  prevented. Before an accepted write replaces the baseline, the old
+  text is archived verbatim to `.memory-archive/`, read back and
+  hash-checked, with a sidecar recording which lines were removed,
+  which replaced them, and the reason the writer gave (or that none
+  was stated); if that archive cannot be verified, the baseline is
+  kept and the old fact is not forgotten. A quarantine restore is
+  read back against the baseline before it is reported. Honest limit: this is filesystem interception within the
   poll interval (default 1s, plus `fs.watch`), not a kernel/MCP write
   gate — a racing reader could briefly see the new content.
 - **Pre-write gate for hooks** — where a hook can approve a write before
@@ -206,7 +212,7 @@ executes anything in the content it scans.
 ## Evidence
 
 - 70 rules, each with severity, rationale, fix, and capability tags.
-- 79 automated tests covering benign memory, write-guard quarantine
+- 82 automated tests covering benign memory, write-guard quarantine
   (benign accepted, dangerous append/rewrite/new-file quarantined,
   baseline findings not re-quarantined), memory-store reading
   (Markdown, JSON, JSONL, CSV, SQL dumps, SQLite and Chroma sample

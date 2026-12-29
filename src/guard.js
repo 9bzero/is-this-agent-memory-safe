@@ -30,6 +30,13 @@
  * - If the file changes again while quarantine is in progress, the guard
  *   does not restore over the newer write; it reports the race and
  *   re-checks on the next pass.
+ * - Before an accepted write replaces the baseline, the old text is
+ *   archived verbatim and read back and hash-checked; the sidecar
+ *   records which lines were removed, which replaced them, and the
+ *   reason the writer gave (or that none was stated). If the archive
+ *   cannot be verified, the baseline is not advanced, so the old fact
+ *   is not silently forgotten. A quarantine restore is likewise read
+ *   back and compared with the baseline before it is reported.
  * - Content already present at baseline time is never quarantined by the
  *   guard (run `scan` first for that); only newly introduced findings
  *   trigger action. Deletions are reported, not prevented.
@@ -42,7 +49,7 @@ const crypto = require('crypto');
 
 const TEXT_EXT = new Set(['.md', '.markdown', '.mdx', '.txt', '.json', '.jsonl',
   '.ndjson', '.yaml', '.yml', '.toml', '.prompt']);
-const SKIP_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'vendor', '.memory-quarantine']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'vendor', '.memory-quarantine', '.memory-archive']);
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
 
 function hash(text) {
@@ -77,6 +84,57 @@ function decide(fresh, failOn) {
  * is 'accept' | 'warn' | 'quarantine'. 'warn' means new low/medium
  * findings below the quarantine threshold; the caller decides.
  */
+/* Lines removed and added between two texts (multiset difference). */
+function removedAndAdded(beforeText, afterText) {
+  const counts = new Map();
+  for (const line of String(afterText || '').split('\n')) counts.set(line, (counts.get(line) || 0) + 1);
+  const removed = [];
+  for (const line of String(beforeText || '').split('\n')) {
+    if (counts.get(line) > 0) counts.set(line, counts.get(line) - 1);
+    else if (line.trim()) removed.push(line);
+  }
+  const before = new Map();
+  for (const line of String(beforeText || '').split('\n')) before.set(line, (before.get(line) || 0) + 1);
+  const added = [];
+  for (const line of String(afterText || '').split('\n')) {
+    if (before.get(line) > 0) before.set(line, before.get(line) - 1);
+    else if (line.trim()) added.push(line);
+  }
+  return { removed, added };
+}
+
+/*
+ * Archive the text a write is about to replace, then prove the archive
+ * by reading it back. Returns { archivePath, verified, removed, added }.
+ * Throws if the read-back does not match — callers must not forget the
+ * old text in that case.
+ */
+function archiveAndVerify(options) {
+  const opts = options || {};
+  const dir = path.resolve(opts.archiveDir || '.memory-archive');
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const name = `${stamp}-${path.basename(opts.file || 'memory')}-${hash(opts.beforeText || '').slice(0, 8)}.archived`;
+  const archivePath = path.join(dir, name);
+  const { removed, added } = removedAndAdded(opts.beforeText, opts.afterText);
+  fs.writeFileSync(archivePath, opts.beforeText || '');
+  fs.writeFileSync(archivePath + '.json', JSON.stringify({
+    source: opts.file || null,
+    archivedAt: new Date().toISOString(),
+    reason: opts.reason || 'not stated by the writer',
+    removedLines: removed,
+    replacedByLines: added,
+    beforeSha256: hash(opts.beforeText || ''),
+    afterSha256: hash(opts.afterText || ''),
+  }, null, 2) + '\n');
+  const readBack = fs.readFileSync(archivePath, 'utf8');
+  const meta = JSON.parse(fs.readFileSync(archivePath + '.json', 'utf8'));
+  const verified = readBack === (opts.beforeText || '') &&
+    hash(readBack) === meta.beforeSha256;
+  if (!verified) throw new Error(`archive read-back mismatch for ${archivePath}`);
+  return { archivePath, verified, removed, added };
+}
+
 function checkWrite(options) {
   const opts = options || {};
   const file = opts.file || '<memory>';
@@ -101,6 +159,7 @@ function createGuard(options) {
     catch { return process.cwd(); }
   })();
   const quarantineDir = path.resolve(opts.quarantineDir || path.join(firstDir, '.memory-quarantine'));
+  const archiveDir = path.resolve(opts.archiveDir || path.join(firstDir, '.memory-archive'));
   const failOn = opts.failOn || 'block';
   const pollMs = opts.pollMs == null ? 1000 : opts.pollMs;
   const maxBytes = opts.maxBytes || DEFAULT_MAX_BYTES;
@@ -135,7 +194,7 @@ function createGuard(options) {
       try { st = fs.lstatSync(p); } catch { return; }
       if (st.isSymbolicLink()) { skipped.push({ file: p, reason: 'symlink not followed' }); return; }
       if (st.isDirectory()) {
-        if (SKIP_DIRS.has(path.basename(p)) || path.resolve(p) === quarantineDir) return;
+        if (SKIP_DIRS.has(path.basename(p)) || path.resolve(p) === quarantineDir || path.resolve(p) === archiveDir) return;
         let entries = [];
         try { entries = fs.readdirSync(p).sort(); } catch { return; }
         for (const e of entries) walk(path.join(p, e));
@@ -181,7 +240,7 @@ function createGuard(options) {
     return emit({ type: 'baseline', file: targets.join(', '), files: baseline.size, quarantineDir });
   }
 
-  function writeQuarantineArtifact(file, content, mode, fresh) {
+  function writeQuarantineArtifact(file, content, mode, fresh, base) {
     fs.mkdirSync(quarantineDir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const name = `${stamp}-${path.basename(file)}-${hash(content).slice(0, 8)}.quarantined`;
@@ -191,6 +250,9 @@ function createGuard(options) {
       source: file, quarantinedAt: new Date().toISOString(), mode,
       contentSha256: hash(content),
       findings: fresh.map(f => ({ ruleId: f.ruleId, severity: f.severity, line: f.line, title: f.title })),
+      reason: 'quarantined: new ' + fresh.map(f => f.severity).join('/') +
+        ' findings (' + fresh.map(f => f.ruleId).join(', ') + ')',
+      replacedBy: base ? 'restored baseline' : 'removed (no baseline)',
     }, null, 2) + '\n');
     return artifact;
   }
@@ -209,7 +271,7 @@ function createGuard(options) {
     const content = appendOnly ? newText.slice(base.text.length) : newText;
     let artifact;
     try {
-      artifact = writeQuarantineArtifact(file, content, mode, fresh);
+      artifact = writeQuarantineArtifact(file, content, mode, fresh, base);
     } catch (e) {
       events.push(emit({ type: 'error', file,
         message: `quarantine artifact could not be written (${e.message}); file left untouched` }));
@@ -225,13 +287,19 @@ function createGuard(options) {
     }
     try {
       restore(file, base);
+      // Prove the restore by reading it back before reporting success.
+      const readBack = base ? fs.readFileSync(file, 'utf8') : null;
+      if (base ? readBack !== base.text : fs.existsSync(file)) {
+        throw new Error('restore read-back mismatch');
+      }
     } catch (e) {
       events.push(emit({ type: 'error', file, quarantinePath: artifact,
         message: `restore failed (${e.message}); blocked content preserved in quarantine` }));
       return;
     }
     if (base) setBaseline(file, base.text); else baseline.delete(file);
-    events.push(emit({ type: 'quarantined', file, quarantinePath: artifact, mode, findings: fresh }));
+    events.push(emit({ type: 'quarantined', file, quarantinePath: artifact, mode,
+      findings: fresh, restoreVerified: true }));
   }
 
   function checkOnce() {
@@ -267,10 +335,26 @@ function createGuard(options) {
       if (decision === 'quarantine') {
         quarantine(file, base, text, fresh, events);
       } else {
+        let archive = null;
+        if (base) {
+          try {
+            archive = archiveAndVerify({ archiveDir, file,
+              beforeText: base.text, afterText: text, reason: opts.reason });
+          } catch (e) {
+            // Old text could not be proven archived: do not forget it.
+            events.push(emit({ type: 'error', file,
+              message: `archive verification failed (${e.message}); baseline kept, write not accepted into baseline` }));
+            continue;
+          }
+        }
         setBaseline(file, text);
         events.push(emit(decision === 'warn'
-          ? { type: 'warning', file, findings: fresh }
-          : { type: 'accepted', file, findings: [] }));
+          ? { type: 'warning', file, findings: fresh, archivePath: archive && archive.archivePath }
+          : { type: 'accepted', file, findings: [],
+              archivePath: archive && archive.archivePath,
+              archiveVerified: archive ? archive.verified : null,
+              removedLines: archive ? archive.removed : [],
+              replacedByLines: archive ? archive.added : [] }));
       }
     }
     return events;
@@ -301,7 +385,7 @@ function createGuard(options) {
     };
   }
 
-  return { init, checkOnce, watch, quarantineDir, targets };
+  return { init, checkOnce, watch, quarantineDir, archiveDir, targets };
 }
 
-module.exports = { createGuard, checkWrite, newFindings, decide };
+module.exports = { createGuard, checkWrite, newFindings, decide, archiveAndVerify, removedAndAdded };
